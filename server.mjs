@@ -30,6 +30,10 @@ import { qaWorkQueueRoutes } from './lib/qa-work-queue.mjs';
 
 const publicDir = join(root, 'public');
 const port = Number(process.env.DOGFOOD_PORT || 4321);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error(`DOGFOOD_PORT must be a number from 1 to 65535, not "${process.env.DOGFOOD_PORT}".`);
+  process.exit(1);
+}
 const localHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 const localOrigins = new Set([...localHosts].map(host => `http://${host}`));
 // Edits made in the app are attributed to the person using it; agents write through the MCP server.
@@ -44,6 +48,8 @@ const assets = new Map([
 ]);
 
 function send(response, status, body, type = 'application/json; charset=utf-8') {
+  // Another site must not be able to frame the app and trick a click on Start or Apply.
+  if (!response.hasHeader('Content-Security-Policy')) response.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
   response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   response.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
 }
@@ -229,7 +235,7 @@ function rejectedRequest(request) {
 }
 
 function sendApi(response, api) {
-  if (api.type.startsWith('text/html')) response.setHeader('Content-Security-Policy', 'sandbox allow-same-origin');
+  if (api.type.startsWith('text/html')) response.setHeader('Content-Security-Policy', "sandbox allow-same-origin; frame-ancestors 'self'");
   return send(response, api.status, api.body, api.type);
 }
 
@@ -258,7 +264,14 @@ function handle(request, response) {
   });
 }
 
-createServer(handle).listen(port, '127.0.0.1', () => {
+const server = createServer(handle);
+server.on('error', error => {
+  console.error(error.code === 'EADDRINUSE'
+    ? `Port ${port} is already in use; dogfood may already be running at http://127.0.0.1:${port}. To use another port: DOGFOOD_PORT=${port === 4322 ? 4323 : 4322} npm start`
+    : `dogfood could not start on port ${port}: ${error.message}`);
+  process.exit(1);
+});
+server.listen(port, '127.0.0.1', () => {
   startAgentBoardDispatcher();
   dispatcherStarted = true;
   console.log(`dogfood: http://127.0.0.1:${port} · data: ${relative(root, dataDir) || '.'}`);
