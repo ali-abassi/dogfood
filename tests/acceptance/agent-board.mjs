@@ -49,6 +49,8 @@ function page(expression) {
 function capture(name) { if (process.env.DOGFOOD_SCREENSHOT_DIR) browser('screenshot', join(process.env.DOGFOOD_SCREENSHOT_DIR, `${name}.png`)); }
 const click = selector => { browser('scrollintoview', selector); browser('click', selector); };
 const { check, passed } = checker();
+// Browser commands block this process past the server's 5 s keep-alive, so a reused connection may already be closed.
+const fetch = (url, options = {}) => globalThis.fetch(url, { ...options, headers: { ...options.headers, Connection: 'close' } });
 let server;
 let created;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
