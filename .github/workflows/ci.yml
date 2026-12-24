@@ -58,3 +58,33 @@ jobs:
           path: |
             recordings/
             acceptance.log
+
+  board-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [main, branch]
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.side == 'main' && 'main' || github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global agent-browser@0.38.1
+      - run: agent-browser install --with-deps
+      - name: Time every browser command
+        env:
+          AGENT_BROWSER_ARGS: --no-sandbox
+        run: |
+          python3 - <<'PY'
+          p='tests/acceptance/agent-board.mjs';s=open(p).read()
+          a="const browser = (...args) => execFileSync('agent-browser', ['--session', session, ...args], { encoding: 'utf8', timeout: 60_000 });"
+          assert s.count(a)==1
+          s=s.replace(a,"const browser = (...args) => { const t=Date.now(); let out; try { return out=execFileSync('agent-browser', ['--session', session, ...args], { encoding: 'utf8', timeout: 60_000 }); } finally { const d=Date.now()-t; if (d>1500) console.log('SLOW', d, args.join(' ').slice(0,200), '=>', String(out).slice(0,200)); } };")
+          open(p,'w').write(s)
+          PY
+          node tests/acceptance/agent-board.mjs
