@@ -22,6 +22,10 @@ cd dogfood
 npm run demo
 ```
 
+<img src="docs/images/demo.gif" width="960" alt="npm run demo starts Dogfood, then a browser shows the Tidepool overview, one page’s report and the project map">
+
+<sub>A real run of the demo. Waits over 1.5 seconds are shortened.</sub>
+
 Open **[localhost:4321](http://127.0.0.1:4321)**. Tidepool is a fictional swim school showing useful, incomplete and failed QA states. Your projects and review artifacts stay in git-ignored `data/`.
 
 ## The workflow
