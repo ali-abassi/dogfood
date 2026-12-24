@@ -107,9 +107,17 @@ function actionButton(action, label, primary = false) {
   return `<button type="button" class="${primary ? 'save-button' : 'text-button'}" data-board-action="${action}" ${disabled()}>${escapeHtml(label)}</button>`;
 }
 
+function startAction(card) {
+  const reason = card.delivery?.launch?.allowed === false ? card.delivery.launch.reason : unavailableReason(card);
+  return reason ? `<p class="field-hint">${escapeHtml(reason)}</p>` : actionButton('run', 'Start agent', true);
+}
+function unavailableReason(card) {
+  if (runnerAvailable(card.backend)) return '';
+  return `Starting agents from the board needs pal, which is not publicly available yet. Give this request to your own agent: dogfood board show ${card.id} --project ${state.project.id}`;
+}
 const statusActions = {
   running: () => actionButton('stop', 'Stop agent'),
-  todo: card => card.delivery?.launch?.allowed === false ? `<p class="field-hint">${escapeHtml(card.delivery.launch.reason)}</p>` : actionButton('run', 'Start agent', true),
+  todo: startAction,
   done: () => actionButton('reopen', 'Reopen request'),
   attention: attentionActions,
   review: reviewActions,
@@ -322,7 +330,7 @@ function requestFormMarkup() {
   if (!board().formOpen) return '';
   const data = draftValues();
   const available = runnerAvailable(data.backend);
-  return `<form id="board-request-form" class="board-request-form content-panel" data-dirty="${hasRequestDraft()}"><fieldset class="board-draft-fields" ${draftBusy() ? 'disabled' : ''}><div class="panel-heading"><h2>New request</h2></div>${requestFieldsMarkup(data)}${requestContextMarkup(data)}${contractMarkup(board().tasks.find(task => task.id === data.taskId))}<p id="board-agent-unavailable" class="board-reply-hint" ${available ? 'hidden' : ''}>PAL is unavailable. Install PAL and sign in to your agent, then start this saved request.</p>${formErrorMarkup('board-request-error')}${draftStatusMarkup()}<p class="field-hint">Starting uses your local agent account and a separate checkout. You review the returned work before it enters project source.</p>${requestActionsMarkup(available)}</fieldset></form>`;
+  return `<form id="board-request-form" class="board-request-form content-panel" data-dirty="${hasRequestDraft()}"><fieldset class="board-draft-fields" ${draftBusy() ? 'disabled' : ''}><div class="panel-heading"><h2>New request</h2></div>${requestFieldsMarkup(data)}${requestContextMarkup(data)}${contractMarkup(board().tasks.find(task => task.id === data.taskId))}<p id="board-agent-unavailable" class="board-reply-hint" ${available ? 'hidden' : ''}>Starting agents from the board needs pal, which is not publicly available yet. Save this request and give it to your own agent instead.</p>${formErrorMarkup('board-request-error')}${draftStatusMarkup()}<p class="field-hint">Starting uses your local agent account and a separate checkout. You review the returned work before it enters project source.</p>${requestActionsMarkup(available)}</fieldset></form>`;
 }
 function boardHeadingMarkup() {
   const buttonClass = board().selected ? 'text-button' : 'save-button';

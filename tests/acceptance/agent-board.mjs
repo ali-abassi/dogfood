@@ -2,7 +2,7 @@
 // A caller may reuse its headed browser with DOGFOOD_BROWSER_SESSION; CI owns its own session.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checker, repo, startServer } from '../harness.mjs';
@@ -403,6 +403,14 @@ try {
     browser('scrollintoview', '.board-delivery'); capture('verified-delivery-desktop');
     browser('set','viewport','390','844'); browser('scrollintoview', '.board-delivery'); assertNoOverflow(); capture('verified-delivery-phone');
     browser('set','viewport','1280','850');
+  });
+  await check('without pal, a saved request offers a hand-off instead of a Start that cannot work', async () => {
+    chmodSync(fake, 0o600);
+    const saved = await fetch(`${server.url}/api/projects/tidepool/board/cards`, { method: 'POST', headers: { origin: server.url, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Hand off', request: 'Clarify the heading.', backend: 'claude' }) }).then(r => r.json());
+    browser('open', `${server.url}/?project=tidepool&view=board&card=${saved.id}`);
+    await until(() => page(`document.body.innerText.includes("dogfood board show ${saved.id} --project tidepool")`));
+    assert.equal(page('!!document.querySelector("[data-board-action=run]")'), false);
+    capture('without-pal');
   });
   console.log(`\n${passed()} agent-board browser checks passed`);
 } finally {

@@ -50,7 +50,7 @@ The first command finds your pages, screenshots each on a computer and a phone, 
 
 ## Work with your agents
 
-**Sending work from the board needs `pal`, a dispatcher that is not publicly available.** Without it you can still save requests, but **Start** is disabled. Everything else works, and your own agent can use Dogfood through the CLI, the skill or MCP. With `pal`, the board uses your existing Claude Code or Codex sign-in. Browser checks need `agent-browser`; optional AI opinions need their configured paid provider and an explicit usage action.
+**Sending work from the board needs `pal`, a dispatcher that is not publicly available.** Without it you can save requests and give them to your own agent with `dogfood board show CARD --project PROJECT`, but the board cannot start them. Everything else works, and your own agent can use Dogfood through the CLI, the skill or MCP. With `pal`, the board uses your existing Claude Code or Codex sign-in. Browser checks need `agent-browser`; optional AI opinions need their configured paid provider and an explicit usage action.
 
 For terminal access from this checkout:
 
