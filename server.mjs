@@ -267,7 +267,7 @@ function handle(request, response) {
 const server = createServer(handle);
 server.on('error', error => {
   console.error(error.code === 'EADDRINUSE'
-    ? `Port ${port} is already in use; dogfood may already be running at http://127.0.0.1:${port}. To use another port: DOGFOOD_PORT=${port === 4322 ? 4323 : 4322} npm start`
+    ? `Port ${port} is already in use; dogfood may already be running at http://127.0.0.1:${port}. Set DOGFOOD_PORT to a free port, such as ${port === 4322 ? 4323 : 4322}.`
     : `dogfood could not start on port ${port}: ${error.message}`);
   process.exit(1);
 });

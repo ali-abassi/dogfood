@@ -93,6 +93,8 @@ test('the demo leaves the checkout clean and checks its own site, never github.c
   });
   assert.equal(second.code, 1, second.output);
   assert.match(second.output, /already in use.*DOGFOOD_PORT/s);
+  // `npm start` would open the user's own board, not the demo.
+  assert.doesNotMatch(second.output, /npm start/);
   const project = await (await fetch(`${url}/api/projects/tidepool`)).json();
   assert.equal(project.source.url, `http://127.0.0.1:${sitePort}/`);
   // The staff page is deliberately blocked in the demo; the site has no file for it.
