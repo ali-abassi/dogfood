@@ -29,7 +29,7 @@ function page(expression) {
   const value = JSON.parse(browser('eval', `JSON.stringify(${expression})`).trim());
   return typeof value === 'string' ? JSON.parse(value) : value;
 }
-function click(selector) { browser('snapshot', '-i'); browser('click', selector); }
+function click(selector) { browser('snapshot', '-i'); browser('scrollintoview', selector); browser('click', selector); }
 function fill(selector, value) { browser('fill', selector, value); }
 function noOverflow() { assert.equal(page('document.documentElement.scrollWidth <= innerWidth + 1'), true); }
 async function until(predicate, message, timeout = 12_000) {
