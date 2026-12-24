@@ -87,7 +87,14 @@ test('the demo leaves the checkout clean and checks its own site, never github.c
   } finally { taken.close(); }
   await run({ root, file: 'scripts/demo.mjs' }, { DOGFOOD_PORT: String(port), DOGFOOD_DEMO_SITE_PORT: String(sitePort) });
   const url = `http://127.0.0.1:${port}`;
+  // Starting a second site must not redirect this demo, even if its board then fails to start.
+  const second = await run({ root, file: 'scripts/demo.mjs' }, {
+    DOGFOOD_PORT: String(port), DOGFOOD_DEMO_SITE_PORT: String(await freePort()),
+  });
+  assert.equal(second.code, 1, second.output);
+  assert.match(second.output, /already in use.*DOGFOOD_PORT/s);
   const project = await (await fetch(`${url}/api/projects/tidepool`)).json();
+  assert.equal(project.source.url, `http://127.0.0.1:${sitePort}/`);
   // The staff page is deliberately blocked in the demo; the site has no file for it.
   for (const page of project.pages.filter(item => item.id !== 'admin')) {
     const address = new URL(page.route, project.source.url);

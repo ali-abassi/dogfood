@@ -26,6 +26,8 @@ npm run demo
 
 Open **[localhost:4321](http://127.0.0.1:4321)**. Tidepool is a fictional swim school showing useful, incomplete and failed QA states. Your projects and review artifacts stay in git-ignored `data/`, and the demo runs from its own copy in `data/demo` (delete that folder to start over). **Check all pages** needs a browser: `npm i -g agent-browser && agent-browser install`.
 
+The demo site uses port 4380. If it is busy, run `DOGFOOD_DEMO_SITE_PORT=4381 npm run demo`. Each alternate site port gets a separate copy under `data/demo/` so it cannot change a running demo.
+
 ### Use it on your app
 
 Start your app, then in the Dogfood folder:
