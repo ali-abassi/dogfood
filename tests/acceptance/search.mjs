@@ -1,5 +1,5 @@
 // Acceptance: search the real sidebar and open a result on desktop and phone.
-// Run sequentially with other browser suites: a shared Chrome profile has one viewport.
+// Run sequentially with other browser suites: a shared browser session has one viewport.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
@@ -14,10 +14,7 @@ const existingSession = process.env.DOGFOOD_BROWSER_SESSION;
 const session = existingSession || `dogfood-search-proof-${process.pid}-${Date.now()}`;
 const { check, passed } = checker();
 const label = 'Search pages, routes, things to do or open bugs';
-// Linux/CI proves a disposable UI fixture, never Ali's authenticated session.
-const realProfile = process.platform === 'darwin' && !process.env.CI;
-const launch = realProfile && !existingSession ? ['--profile', 'Default', '--headed'] : [];
-const browserOptions = ['--session', session, '--pin-tab', ...launch];
+const browserOptions = ['--session', session, '--pin-tab'];
 let server;
 
 const browser = (...args) => execFileSync('agent-browser', [
@@ -172,7 +169,7 @@ try {
   console.error(`FAILED after ${passed()} checks:`, error.message);
   process.exitCode = 1;
 } finally {
-  if (!realProfile && !existingSession) {
+  if (!existingSession) {
     try { browser('close'); } catch { /* fixture browser already stopped */ }
   }
   server?.stop();
