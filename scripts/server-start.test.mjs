@@ -1,7 +1,7 @@
 // The real server under conditions a new user meets: a taken port, a damaged project file, the bundled demo.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,6 +75,16 @@ test('the demo leaves the checkout clean and checks its own site, never github.c
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: root, encoding: 'utf8' });
   git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'clone');
   const [port, sitePort] = [await freePort(), await freePort()];
+  const taken = await listening();
+  try {
+    for (const value of [String(taken.address().port), '0', 'abc']) {
+      const failed = await run({ root, file: 'scripts/demo.mjs' }, { DOGFOOD_PORT: String(port), DOGFOOD_DEMO_SITE_PORT: value });
+      assert.equal(failed.code, 1, failed.output);
+      assert.match(failed.output, /DOGFOOD_DEMO_SITE_PORT/);
+      assert.doesNotMatch(failed.output, /dogfood: http|RangeError/);
+      assert.equal(existsSync(join(root, 'data/demo')), false);
+    }
+  } finally { taken.close(); }
   await run({ root, file: 'scripts/demo.mjs' }, { DOGFOOD_PORT: String(port), DOGFOOD_DEMO_SITE_PORT: String(sitePort) });
   const url = `http://127.0.0.1:${port}`;
   const project = await (await fetch(`${url}/api/projects/tidepool`)).json();
