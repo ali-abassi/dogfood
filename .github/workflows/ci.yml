@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --global agent-browser@0.38.1
+      - run: npm install --global agent-browser@0.45.1
       - run: agent-browser install --with-deps
       - name: Install ffmpeg (records the report-card suite)
         run: sudo apt-get update && sudo apt-get install --yes ffmpeg
@@ -58,42 +58,3 @@ jobs:
           path: |
             recordings/
             acceptance.log
-
-  board-debug:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        side: [branch, no-css, no-tasks, no-server, newer-tool]
-        n: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --global agent-browser@${{ matrix.side == 'newer-tool' && '0.45.1' || '0.38.1' }}
-      - run: agent-browser install --with-deps
-      - name: Time every browser command
-        env:
-          AGENT_BROWSER_ARGS: --no-sandbox
-        run: |
-          case ${{ matrix.side }} in
-            no-css) git checkout origin/main -- public ;;
-            no-tasks) git checkout origin/main -- lib/tasks.mjs ;;
-            no-server) git checkout origin/main -- lib ;;
-          esac
-          python3 - <<'PY'
-          p='tests/acceptance/agent-board.mjs';s=open(p).read()
-          a="const browser = (...args) => execFileSync('agent-browser', ['--session', session, ...args], { encoding: 'utf8', timeout: 60_000 });"
-          assert s.count(a)==1
-          s=s.replace(a,"const browser = (...args) => { const t=Date.now(); let out; try { return out=execFileSync('agent-browser', ['--session', session, ...args], { encoding: 'utf8', timeout: 60_000 }); } finally { const d=Date.now()-t; if (d>1500) { let beat=''; try { beat=execFileSync('agent-browser', ['--session', session, 'eval', 'JSON.stringify(window.__beat||null)'], {encoding:'utf8', timeout:60000}).trim(); } catch (e) { beat=e.message; } console.log('SLOW', d, args.join(' ').slice(0,110), '=>', String(out).trim().slice(0,60), 'BEAT', beat.slice(0,300)); } } };")
-          a="  await check('a note stays a note and only explicit"
-          assert s.count(a)==1
-          s=s.replace(a,"  page(`(() => { const b=window.__beat={timer:0,frame:0,dialogs:0}; let t=performance.now(), f=t; setInterval(()=>{const n=performance.now(); b.timer=Math.max(b.timer,Math.round(n-t)); t=n;},50); const g=()=>{const n=performance.now(); b.frame=Math.max(b.frame,Math.round(n-f)); f=n; requestAnimationFrame(g);}; requestAnimationFrame(g); return true; })()`);\n"+a)
-          open(p,'w').write(s)
-          PY
-          node tests/acceptance/agent-board.mjs
