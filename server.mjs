@@ -235,7 +235,7 @@ function rejectedRequest(request) {
 }
 
 function sendApi(response, api) {
-  if (api.type.startsWith('text/html')) response.setHeader('Content-Security-Policy', "sandbox allow-same-origin; frame-ancestors 'self'");
+  if (api.type.startsWith('text/html')) response.setHeader('Content-Security-Policy', 'sandbox allow-same-origin');
   return send(response, api.status, api.body, api.type);
 }
 
