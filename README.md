@@ -6,6 +6,8 @@
 
 **Dogfood is a local workspace for planning an app, directing coding agents and checking what actually works.**
 
+It is for one developer building with Claude Code or Codex who wants proof of what works, not just an agent saying it is done.
+
 [Quickstart](#quickstart) · [Workflow](#the-workflow) · [Agents](#work-with-your-agents) · [Docs](#docs)
 
 <img src="docs/images/workflow.svg" width="800" alt="Four connected steps: agree on scope with Vision and Plan, start Claude Code or Codex in an isolated worktree, inspect and explicitly apply/save changes, then verify the outcome with captures and checks. Pinned feedback returns to the same conversation.">
@@ -22,7 +24,20 @@ cd dogfood
 npm run demo
 ```
 
-Open **[localhost:4321](http://127.0.0.1:4321)**. Tidepool is a fictional swim school showing useful, incomplete and failed QA states. Your projects and review artifacts stay in git-ignored `data/`.
+Open **[localhost:4321](http://127.0.0.1:4321)**. Tidepool is a fictional swim school showing useful, incomplete and failed QA states. Your projects and review artifacts stay in git-ignored `data/`, and the demo runs from its own copy in `data/demo` (delete that folder to start over). **Check all pages** needs a browser: `npm i -g agent-browser && agent-browser install`.
+
+The demo also serves its sample site on port 4380. If that port is busy, run `DOGFOOD_DEMO_SITE_PORT=4381 npm run demo`. To run a second demo beside the first, set both ports: `DOGFOOD_PORT=4322 DOGFOOD_DEMO_SITE_PORT=4381 npm run demo`. Each site port keeps its own copy, so one demo cannot change another.
+
+### Use it on your app
+
+Start your app, then in the Dogfood folder:
+
+```sh
+npm run onboard -- http://localhost:3000 --name "My App"
+npm start
+```
+
+The first command finds your pages, screenshots each on a computer and a phone, and records what it measured. If port 4321 is taken, run `DOGFOOD_PORT=4322 npm start`.
 
 ## The workflow
 
@@ -35,7 +50,7 @@ Open **[localhost:4321](http://127.0.0.1:4321)**. Tidepool is a fictional swim s
 
 ## Work with your agents
 
-The board requires a locally installed `pal` dispatcher and your existing Claude Code or Codex sign-in. Planning and the demo work without it. Browser checks need `agent-browser`; optional AI opinions need their configured paid provider and an explicit usage action.
+**Sending work from the board needs `pal`, a dispatcher that is not publicly available.** Without it you can still save requests, but **Start** is disabled. Everything else works, and your own agent can use Dogfood through the CLI, the skill or MCP. With `pal`, the board uses your existing Claude Code or Codex sign-in. Browser checks need `agent-browser`; optional AI opinions need their configured paid provider and an explicit usage action.
 
 For terminal access from this checkout:
 

@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 export const repo = fileURLToPath(new URL('..', import.meta.url));
 
+// Browser commands block this process for seconds, long enough for the server to close an idle connection unnoticed;
+// the next fetch would then fail with ECONNRESET. A new connection per request avoids that.
+const pooledFetch = globalThis.fetch;
+globalThis.fetch = (url, options = {}) => pooledFetch(url, { ...options, headers: { ...options.headers, Connection: 'close' } });
+
 async function freePort() {
   return new Promise(done => {
     const probe = createServer();
