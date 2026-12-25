@@ -20,8 +20,8 @@ git('add', '.');
 git('commit', '-qm', 'fixture');
 
 // Each body runs in its own process, and all of them start at the same moment.
-async function together(bodies) {
-  const go = join(data, `go-${bodies.length}`);
+async function together(bodies, name = 'small') {
+  const go = join(data, `go-${bodies.length}-${name}`);
   const runs = bodies.map(body => new Promise(done => {
     const script = `import { existsSync } from 'node:fs'; const store = await import(${JSON.stringify(storeFile)});
 process.stdout.write('ready'); while (!existsSync(${JSON.stringify(go)})) await new Promise(next => setTimeout(next, 5));
@@ -47,6 +47,18 @@ test('eight agents recording verdicts at once in a git checkout are all heard', 
   const runs = await together(features.map(feature => `change(() => store.recordVerdicts('busy', 'home', { features: [{ id: '${feature.id}', status: 'pass', note: '${note} Round ' + round }] }, 'agent:test'));`));
   assert.deepEqual(runs.map(run => run.refused), Array(8).fill(0), runs.map(run => run.said).join(''));
   assert.deepEqual(store.readProject('busy').pages[0].features.map(feature => feature.note), Array(8).fill(`${note} Round 4`));
+});
+
+test('eight agents recording verdicts at once in a large project are all heard', async () => {
+  store.createProject({ id: 'large', name: 'Large', url: 'http://localhost:4000' });
+  const features = Array.from({ length: 40 }, (_, index) => ({ id: `thing-${index}`, name: `Thing ${index}`, expected: 'It is saved, shown again after a reload and sent to the rest of the team.' }));
+  store.registerPage('large', { id: 'page-0', name: 'Page', group: 'Pages', route: '/', features });
+  const project = store.readProject('large');
+  project.pages = Array.from({ length: 100 }, (_, index) => ({ ...project.pages[0], id: `page-${index}` }));
+  store.writeProject(project);
+  const runs = await together(Array.from({ length: 8 }, (_, index) => `change(() => store.recordVerdicts('large', 'page-${index}', { features: [{ id: 'thing-1', status: 'pass', note: '${note} Round ' + round }] }, 'agent:test'));`), 'large');
+  assert.deepEqual(runs.map(run => run.refused), Array(8).fill(0), runs.map(run => run.said).join(''));
+  assert.deepEqual(store.readProject('large').pages.slice(0, 8).map(page => page.features[1].note), Array(8).fill(`${note} Round 4`));
 });
 
 test('pages, features, settings and test results changed at the same moment all land', async () => {
