@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -82,4 +82,25 @@ test('doctor asks for the Node version package.json asks for', () => {
   const as = version => ['--import', `data:text/javascript,Object.defineProperty(process,"versions",{value:{...process.versions,node:"${version}"}})`];
   assert.equal(dogfood(['doctor'], undefined, as('22.11.0')).answer.node.ok, false);
   assert.equal(dogfood(['doctor'], undefined, as('22.12.0')).answer.node.ok, true);
+});
+
+async function until(condition, label) {
+  for (const deadline = Date.now() + 10_000; !condition();) {
+    assert.ok(Date.now() < deadline, label);
+    await new Promise(done => setTimeout(done, 50));
+  }
+}
+
+test('Ctrl-C on a verification stops its check too and records nothing', async () => {
+  const started = join(directory, 'started');
+  dogfood(['task', 'add', '--input', '-'], { id: 'slow', title: 'Slow', outcome: 'It ends.', checks: [{ id: 'waits', command: ['sh', '-c', `echo $$ > '${started}'; exec sleep 30`] }] });
+  dogfood(['task', 'claim', 'slow']);
+  const verify = spawn(process.execPath, [resolve('bin/dogfood.mjs'), 'verify', 'slow'], { cwd: checkout, env, stdio: 'ignore' });
+  const closed = new Promise(done => verify.once('close', (code, signal) => done(signal)));
+  await until(() => existsSync(started) && readFileSync(started, 'utf8').trim(), 'the check starts');
+  verify.kill('SIGINT');
+  assert.equal(await closed, 'SIGINT');
+  const check = Number(readFileSync(started, 'utf8'));
+  await until(() => { try { process.kill(check, 0); return false; } catch { return true; } }, 'the check stops');
+  assert.equal(dogfood(['context']).answer.claimed.find(task => task.id === 'slow').receipt, null);
 });

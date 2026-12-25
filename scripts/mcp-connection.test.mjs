@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -93,5 +93,54 @@ test('a line or paragraph separator inside a text does not cut the message in tw
     const text = 'first\u2028second\u2029third';
     const card = await call('dogfood_agent_request', { project: 'shop', title: 'Pasted text', request: text, backend: 'codex' });
     assert.equal((await call('dogfood_agent_card', { project: 'shop', card: card.id })).request, text);
+  });
+});
+
+async function until(condition, label) {
+  for (const deadline = Date.now() + 10_000; !condition();) {
+    assert.ok(Date.now() < deadline, label);
+    await new Promise(done => setTimeout(done, 50));
+  }
+}
+
+// A check that notes its process and waits until the file `go` appears.
+async function claimedCheck(call, id) {
+  const started = join(directory, `${id}-started`), go = join(directory, `${id}-go`);
+  await call('dogfood_init', { checkout: '.', id: 'shop' });
+  const command = ['sh', '-c', `echo $$ > '${started}'; until [ -f '${go}' ]; do sleep 0.1; done`];
+  await call('dogfood_add_task', { project: 'shop', agent: 'worker', input: { id, title: id, outcome: 'It ends.', checks: [{ id: 'waits', command, timeoutSeconds: 30 }] } });
+  await call('dogfood_claim_task', { project: 'shop', agent: 'worker', task: id });
+  return { started, go, input: { project: 'shop', agent: 'worker', task: id } };
+}
+
+test('a ping is answered while a check runs, and tool calls keep their order', async () => {
+  await connected(checkout, {}, async ({ answered, call, request }) => {
+    const { started, go, input } = await claimedCheck(call, 'long');
+    const verified = call('dogfood_verify_task', input, 'verify');
+    const accepted = call('dogfood_accept_task', input, 'accept');
+    await until(() => existsSync(started), 'the check starts');
+    await request('ping', undefined, 'ping');
+    writeFileSync(go, '');
+    assert.equal((await verified).passed, true);
+    assert.equal((await accepted).status, 'accepted');
+    assert.deepEqual(answered.slice(-3), ['ping', 'verify', 'accept']);
+  });
+});
+
+test('a cancelled call stops its check, a waiting one never starts, and neither is answered', async () => {
+  await connected(checkout, {}, async ({ answered, call, send }) => {
+    const { started, input } = await claimedCheck(call, 'cancelled');
+    const start = (id, name, args) => send({ id, method: 'tools/call', params: { name, arguments: args } });
+    const cancel = requestId => send({ method: 'notifications/cancelled', params: { requestId } });
+    start('verify', 'dogfood_verify_task', input);
+    start('waiting', 'dogfood_update_task', { ...input, input: { handoff: 'Never saved.' } });
+    await until(() => existsSync(started) && readFileSync(started, 'utf8').trim(), 'the check starts');
+    cancel('waiting');
+    cancel('verify');
+    const { claimed } = await call('dogfood_context', { project: 'shop' });
+    assert.deepEqual(claimed.map(task => [task.id, task.handoff, task.receipt]), [['cancelled', '', null]]);
+    assert.ok(!answered.includes('verify') && !answered.includes('waiting'));
+    const pid = Number(readFileSync(started, 'utf8'));
+    await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } }, 'the check stops');
   });
 });

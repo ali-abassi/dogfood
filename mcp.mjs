@@ -625,8 +625,8 @@ async function runTool(tool, args) {
   return tool.run(args);
 }
 
-async function callTool(request) {
-  return process.env.DOGFOOD_MCP_DIRECT === '1' ? directToolCall(request) : freshResponse(request);
+async function callTool(request, signal) {
+  return process.env.DOGFOOD_MCP_DIRECT === '1' ? directToolCall(request) : freshResponse(request, signal);
 }
 
 async function directToolCall(request) {
@@ -653,13 +653,12 @@ function listToolsResponse(request) {
   return { jsonrpc: '2.0', id: request.id, result: { tools: toolList } };
 }
 
-async function freshResponse(request) {
-  try { return await freshToolRequest(request); }
+async function freshResponse(request, signal) {
+  try { return await freshToolRequest(request, signal); }
   catch (error) { return rpcError(request.id, -32603, errorMessage(error)); }
 }
 
 const methods = new Map([
-  ['tools/call', callTool],
   ['initialize', initializeResponse],
   ['ping', pingResponse],
   ['tools/list', listToolsResponse],
@@ -689,6 +688,21 @@ function invalidRequest(request) {
 
 function observeNotification(request) {
   if (request.method === 'notifications/initialized') clientReady = true;
+  if (request.method === 'notifications/cancelled') openCalls.get(request.params?.requestId)?.abort();
+}
+
+// Tool calls run one at a time, in the order they came. Everything else is answered at once, so a client can ping or cancel
+// while a long check runs. A cancelled call gets no answer.
+const openCalls = new Map();
+let lastCall = Promise.resolve();
+function queueCall(request) {
+  const cancel = new AbortController();
+  openCalls.set(request.id, cancel);
+  lastCall = lastCall.then(async () => {
+    const response = cancel.signal.aborted ? null : await callTool(request, cancel.signal);
+    openCalls.delete(request.id);
+    if (!cancel.signal.aborted) writeMessage(response);
+  });
 }
 
 async function processLine(line) {
@@ -699,6 +713,11 @@ async function processLine(line) {
   if (invalidRequest(request)) return writeMessage(rpcError(null, -32600, 'Invalid request'));
   observeNotification(request);
   if (!Object.hasOwn(request, 'id')) return;
+  return answer(request);
+}
+
+async function answer(request) {
+  if (request.method === 'tools/call') return queueCall(request);
   writeMessage(await responseFor(request));
 }
 
@@ -718,7 +737,7 @@ async function main() {
   const stopWatching = process.env.DOGFOOD_MCP_DIRECT === '1' ? () => {} : watchToolList(toolList, () => {
     if (clientReady) writeMessage({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
   });
-  try { for await (const line of messageLines(process.stdin)) await processLine(line); }
+  try { for await (const line of messageLines(process.stdin)) processLine(line); }
   finally { stopWatching(); }
 }
 
