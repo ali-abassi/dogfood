@@ -89,7 +89,7 @@ function questionOptions(status) {
 
 function questionEditorMarkup(row, topic) {
   const id = `${topic}-${row.id}`;
-  return `<div class="question-edit" data-question-row data-topic="${escapeHtml(topic)}" data-id="${escapeHtml(row.id)}"><label for="${escapeHtml(id)}-status">${escapeHtml(row.question)}</label><select id="${escapeHtml(id)}-status">${questionOptions(row.status)}</select><label class="sr-only" for="${escapeHtml(id)}-note">What did you see?</label><textarea id="${escapeHtml(id)}-note" rows="2" maxlength="1200" aria-describedby="questions-error" placeholder="What did you see? Needed for Good, Needs work, or Blocked.">${escapeHtml(row.note)}</textarea></div>`;
+  return `<div class="question-edit" data-question-row data-topic="${escapeHtml(topic)}" data-id="${escapeHtml(row.id)}"><label for="${escapeHtml(id)}-status">${escapeHtml(row.question)}</label><select id="${escapeHtml(id)}-status" data-at="${escapeHtml(row.at ?? '')}">${questionOptions(row.status)}</select><label class="sr-only" for="${escapeHtml(id)}-note">What did you see?</label><textarea id="${escapeHtml(id)}-note" rows="2" maxlength="1200" aria-describedby="questions-error" placeholder="What did you see? Needed for Good, Needs work, or Blocked.">${escapeHtml(row.note)}</textarea></div>`;
 }
 
 function questionsFormMarkup(page, topics) {
@@ -212,7 +212,7 @@ async function submitVerdicts(form, errorSelector, body, message) {
   button.disabled = true;
   button.textContent = 'Saving…';
   try {
-    state.project = await patchVerdicts(body);
+    state.project = await patchVerdicts(await body());
     Object.assign(state, { answerEditing: false, questionsEditing: false, thingsEditing: false, message });
     render();
   } catch (error) {
@@ -230,15 +230,46 @@ export async function saveAnswer(form) {
   form.querySelector('input[name="status"]').removeAttribute('aria-invalid');
   form.querySelector('textarea').removeAttribute('aria-invalid');
   const checks = { [form.dataset.answer]: { status: data.get('status'), note } };
-  await submitVerdicts(form, '#answer-error', { checks }, 'Answer saved');
+  await submitVerdicts(form, '#answer-error', () => ({ checks }), 'Answer saved');
 }
 
-function questionsFromForm(form) {
+function rowChanged(row) {
+  const select = row.querySelector('select'), note = row.querySelector('textarea');
+  const shown = Math.max(0, [...select.options].findIndex(option => option.defaultSelected));
+  return select.selectedIndex !== shown || note.value !== note.defaultValue;
+}
+
+async function savedPage() {
+  const project = await readJson(`/api/projects/${state.project.id}`);
+  return project.pages.find(page => page.id === activePage().id);
+}
+
+// Save sends the answers the person changed. Saving without a change confirms the answers as shown, except one that
+// someone else has given since the form opened.
+async function rowsToSave(form, selector, savedRow) {
+  const rows = [...form.querySelectorAll(selector)];
+  const changed = rows.filter(rowChanged);
+  if (changed.length) return changed;
+  const page = await savedPage();
+  return rows.filter(row => stillAsShown(savedRow(page, row), row.querySelector('select')));
+}
+
+function stillAsShown(saved, select) { return Boolean(saved) && (saved.at ?? '') === select.dataset.at; }
+
+function rowAnswer(row) {
+  return { id: row.dataset.id, status: row.querySelector('select').value, note: row.querySelector('textarea').value };
+}
+
+async function changedQuestions(form) {
   const audit = {};
-  for (const row of form.querySelectorAll('[data-question-row]')) {
-    (audit[row.dataset.topic] ??= []).push({ id: row.dataset.id, status: row.querySelector('select').value, note: row.querySelector('textarea').value });
-  }
-  return audit;
+  const rows = await rowsToSave(form, '[data-question-row]', (page, row) => page.audit[row.dataset.topic].find(item => item.id === row.dataset.id));
+  for (const row of rows) (audit[row.dataset.topic] ??= []).push(rowAnswer(row));
+  return { audit };
+}
+
+async function changedThings(form) {
+  const rows = await rowsToSave(form, '[data-thing-row]', (page, row) => page.features.find(item => item.id === row.dataset.id));
+  return { features: rows.map(rowAnswer) };
 }
 
 function incompleteEvidenceRow(row) {
@@ -257,11 +288,10 @@ function hasIncompleteEvidence(form, rows, errorSelector) {
 
 export async function saveQuestions(form) {
   if (hasIncompleteEvidence(form, '[data-question-row]', '#questions-error')) return;
-  await submitVerdicts(form, '#questions-error', { audit: questionsFromForm(form) }, 'Answers saved');
+  await submitVerdicts(form, '#questions-error', () => changedQuestions(form), 'Answers saved');
 }
 
 export async function saveThings(form) {
   if (hasIncompleteEvidence(form, '[data-thing-row]', '#things-error')) return;
-  const features = [...form.querySelectorAll('[data-thing-row]')].map(row => ({ id: row.dataset.id, status: row.querySelector('select').value, note: row.querySelector('textarea').value }));
-  await submitVerdicts(form, '#things-error', { features }, 'Answers saved');
+  await submitVerdicts(form, '#things-error', () => changedThings(form), 'Answers saved');
 }
