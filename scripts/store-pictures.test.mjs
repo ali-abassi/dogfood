@@ -167,3 +167,32 @@ test('two pages that already share a file each get their own at the next check',
   store.recordScan('shared', 'features', scan('/features', 1, 2));
   for (const id of ['features', 'features-mobile']) assert.ok(Object.values(page('shared', id).captures).every(inPlace), id);
 });
+
+const gate = (...args) => spawnSync(process.execPath, ['scripts/gate.mjs', '--verbose', ...args], { cwd: new URL('..', import.meta.url), env: process.env, encoding: 'utf8' });
+
+function goodPage(id) {
+  store.createProject({ id, name: id, url: origin });
+  store.registerPage(id, { id: 'home', name: 'Home', group: 'Pages', route: '/', features: [{ id: 'read', name: 'Read it' }] });
+  store.recordScan(id, 'home', scan('/', 1, 2));
+  judge(id);
+}
+
+function judge(id) {
+  const good = { status: 'pass', note: 'Looked at it on both screens.' };
+  store.recordVerdicts(id, 'home', { checks: { design: good, purpose: good, ease: good }, features: [{ id: 'read', ...good }],
+    audit: Object.fromEntries(Object.entries(page(id).audit).map(([key, rows]) => [key, rows.map(row => ({ id: row.id, ...good }))])) }, 'agent:test');
+}
+
+test('a page is not accepted once its screenshot file is gone or is another picture', () => {
+  goodPage('gone');
+  assert.equal(gate('--accept', 'gone').status, 0);
+  const file = join(data, page('gone').captures.mobile.path), bytes = readFileSync(file);
+  writeFileSync(file, readFileSync(picture(9, 20)));
+  assert.equal(gate('--accept', 'gone').status, 1, 'another picture');
+  rmSync(file);
+  const missing = gate('gone');
+  assert.equal(missing.status, 1, 'no picture');
+  assert.match(missing.stdout, /mobile: the screenshot file is missing or changed since it was recorded\. Check the page again\./);
+  writeFileSync(file, bytes);
+  assert.equal(gate('--accept', 'gone').status, 0, 'the recorded picture is back');
+});
