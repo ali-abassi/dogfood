@@ -145,12 +145,13 @@ function validateSendFlags(values) {
 
 async function boardTool(name, input, execution = false) {
   const result = await runNamedTool(name, input);
-  if (execution && actionFailed(result, input.action === 'stop')) process.exitCode = 1;
+  if (execution && actionFailed(result, input.action)) process.exitCode = 1;
   return result;
 }
 
-function actionFailed(result, stopping) {
-  return Boolean(result.error) && (stopping ? result.stopRequested : result.status === 'attention');
+function actionFailed(result, action) {
+  if (action === 'verify-task') return !result.delivery.checks.verified;
+  return Boolean(result.error) && (action === 'stop' ? result.stopRequested : result.status === 'attention');
 }
 
 function boardCreate(project, values) {
@@ -184,7 +185,7 @@ function cardRequired(card) {
 function boardAction(project, card, action) {
   const aliases = { start: 'run', done: 'complete' };
   const selected = aliases[action] || action;
-  return boardTool('dogfood_agent_action', { project, card, action: selected }, ['run', 'stop'].includes(selected));
+  return boardTool('dogfood_agent_action', { project, card, action: selected }, ['run', 'stop', 'verify-task'].includes(selected));
 }
 
 function boardCommand([action = 'list', card, ...extra], values) {
@@ -245,10 +246,14 @@ const commands = {
   skill: () => ({ path: `${root}/skills/dogfood/SKILL.md`, text: readFileSync(`${root}/skills/dogfood/SKILL.md`, 'utf8') }),
 };
 
-function failedResult(result) {
-  if (!result) return false;
-  return [result.passed, result.ok, result.receipt?.passed].includes(false);
-}
+// Only what this command ran: the receipt a task carries is from an earlier check.
+const failures = [
+  result => [result.passed, result.ok].includes(false),
+  result => result.failed?.length > 0,
+  result => ['failed', 'error'].includes(result.run?.status),
+];
+
+function failedResult(result) { return Boolean(result) && failures.some(failed => failed(result)); }
 
 function printResult(result, compact) {
   if (failedResult(result)) process.exitCode = 1;
