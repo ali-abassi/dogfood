@@ -34,11 +34,13 @@ export function dateLabel(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+function startOfDay(time) { return new Date(time).setHours(0, 0, 0, 0); }
+
 export function relativeCaptureAge(capture) {
   if (capture.state !== 'rendered' || !capture.capturedAt) return 'No screenshot yet';
   const timestamp = new Date(capture.capturedAt).getTime();
   if (Number.isNaN(timestamp)) return 'Time unknown';
-  const elapsedDays = Math.round((Date.now() - timestamp) / 86_400_000);
+  const elapsedDays = Math.round((startOfDay(Date.now()) - startOfDay(timestamp)) / 86_400_000);
   const relativeDays = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-elapsedDays, 'day');
   return `Taken ${relativeDays}`;
 }
