@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { crc32, deflateSync } from 'node:zlib';
+
+const data = mkdtempSync(join(tmpdir(), 'dogfood-pictures-'));
+process.env.DOGFOOD_DATA = data;
+const storeFile = new URL('../lib/store.mjs', import.meta.url).href;
+const store = await import(storeFile);
+const { checkoutRevision } = await import('../lib/revision.mjs');
+after(() => rmSync(data, { recursive: true, force: true }));
+
+function chunk(type, body) {
+  const length = Buffer.alloc(4), crc = Buffer.alloc(4);
+  length.writeUInt32BE(body.length);
+  crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type), body])));
+  return Buffer.concat([length, Buffer.from(type), body, crc]);
+}
+
+// A striped picture; another `look` is a page that looks completely different.
+function picture(look, width = 40) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(30, 4);
+  header.set([8, 2], 8);
+  const rows = Buffer.concat(Array.from({ length: 30 }, (_, y) => Buffer.from([0, ...Array.from({ length: width * 3 }, (_, x) => ((x + y) * (look * 7 + 1)) % 251)])));
+  const file = join(data, `look-${look}-${width}.png`);
+  writeFileSync(file, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]));
+  return file;
+}
+
+const facts = () => ({
+  loadMs: 300, consoleErrors: [], pageErrors: [], failedRequests: [], horizontalOverflow: false, requests: [],
+  seo: { title: 'Shop', description: 'A shop.', canonical: null, robots: null, lang: 'en', h1Count: 1 },
+  accessibility: { imagesWithoutAlt: 0, unlabeledFields: 0, unnamedButtons: 0 }, headers: {},
+});
+const origin = 'http://localhost:4000';
+const capture = (look, device = 'desktop') => ({ device, file: picture(look), viewport: '40 × 30', sourceUrl: `${origin}/`, actor: 'Signed-out visitor', tier: 'real', fullPage: true });
+const scan = (route, desktop, mobile) => ({
+  sourceUrl: `${origin}${route}`, actor: 'Signed-out visitor', tier: 'automated',
+  desktop: { file: picture(desktop), viewport: '40 × 30', facts: facts() }, mobile: { file: picture(mobile, 20), viewport: '20 × 30', facts: facts() },
+});
+const page = (project, id = 'home') => store.readProject(project).pages.find(item => item.id === id);
+const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+const inPlace = record => hash(join(data, record.path)) === record.sha256;
+const files = project => readdirSync(join(data, 'captures', project), { recursive: true }).filter(name => /png/.test(name)).sort();
+
+function project(id, source = { url: origin }, route = '/') {
+  store.createProject({ id, name: id, ...source });
+  store.registerPage(id, { id: 'home', name: 'Home', group: 'Pages', route });
+}
+
+function checkout(id) {
+  const directory = join(data, `${id}-app`);
+  mkdirSync(directory);
+  writeFileSync(join(directory, 'app.js'), 'export const app = 1;\n');
+  const git = (...args) => execFileSync('git', ['-C', directory, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args]);
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-qm', 'fixture');
+  return directory;
+}
+
+// The project file cannot be written, as on a full disk.
+function whileSavingFails(id, action) {
+  const blocked = join(data, `projects/${id}.json.${process.pid}.tmp`);
+  mkdirSync(blocked);
+  try { action(); } finally { rmdirSync(blocked); }
+}
+
+test('a screenshot whose record cannot be saved leaves the old picture, its record and the history as they were', () => {
+  project('refused');
+  store.recordScan('refused', 'home', scan('/', 1, 2));
+  const before = { page: page('refused'), files: files('refused') };
+  whileSavingFails('refused', () => {
+    assert.throws(() => store.recordCapture('refused', 'home', capture(3)), /EISDIR/);
+    assert.throws(() => store.recordScan('refused', 'home', scan('/', 4, 5)), /EISDIR/);
+  });
+  assert.deepEqual({ page: page('refused'), files: files('refused') }, before);
+  assert.ok(inPlace(page('refused').captures.desktop) && inPlace(page('refused').captures.mobile));
+});
+
+test('a page check refused because the code changed meanwhile keeps both old pictures', () => {
+  const directory = checkout('edited');
+  project('edited', { url: origin, checkout: directory });
+  store.recordScan('edited', 'home', scan('/', 1, 2));
+  const input = { ...scan('/', 3, 4), checkoutFingerprint: checkoutRevision(directory).fingerprint };
+  Object.defineProperty(input, 'actor', { get() { writeFileSync(join(directory, 'app.js'), 'export const app = 2;\n'); return 'Signed-out visitor'; } });
+  assert.throws(() => store.recordScan('edited', 'home', input), /checkout changed during its page check/);
+  assert.ok(inPlace(page('edited').captures.desktop) && inPlace(page('edited').captures.mobile));
+  assert.deepEqual(files('edited'), ['home-mobile.png', 'home.png']);
+});
+
+test('a native check whose record cannot be saved leaves the old screen', () => {
+  const directory = checkout('native');
+  project('native', { platform: 'ios', bundleId: 'com.example.Native', checkout: directory }, '/home');
+  const check = look => ({ file: picture(look), sourceUrl: 'ios://com.example.Native/home', actor: 'Test operator', sourceFingerprint: checkoutRevision(directory).fingerprint,
+    app: { bundleId: 'com.example.Native', version: '1.0', build: '7' }, device: { simulatorUDID: '12345678-1234-1234-1234-123456789012', name: 'iPhone', os: 'iOS' }, build: { sourceProof: 'unknown', note: 'The installed build is not matched to source.' } });
+  store.recordNativeCheck('native', 'home', check(1));
+  whileSavingFails('native', () => assert.throws(() => store.recordNativeCheck('native', 'home', check(2)), /EISDIR/));
+  assert.ok(inPlace(page('native').captures.mobile));
+  assert.deepEqual(files('native'), ['home-mobile.png']);
+});
+
+// Runs one recordCapture in a process that is killed just before its nth change to a file; '' once it got to the end.
+function killedAt(step, id) {
+  const script = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+let left = ${step};
+for (const name of ['writeFileSync', 'renameSync', 'copyFileSync']) { const real = fs[name]; fs[name] = (...args) => { if (left === 0) process.kill(process.pid, 'SIGKILL'); left -= 1; return real(...args); }; }
+syncBuiltinESMExports();
+const store = await import(${JSON.stringify(storeFile)});
+store.recordCapture(${JSON.stringify(id)}, 'home', ${JSON.stringify(capture(2))});`;
+  return spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: process.env, encoding: 'utf8' }).signal ?? '';
+}
+
+test('a crash at any moment of saving a screenshot loses no picture and never leaves the wrong one', () => {
+  const first = hash(picture(1)), second = hash(picture(2));
+  for (let step = 0; ; step += 1) {
+    const id = `crash-${step}`;
+    project(id);
+    store.recordCapture(id, 'home', capture(1));
+    const signal = killedAt(step, id);
+    const lock = join(data, `projects/${id}.json.lock`);
+    if (existsSync(lock)) utimesSync(lock, 1, 1);
+    store.setConnections(id, 'home', [{ id: 'any', name: 'Any later save', method: 'GET', endpoint: '/api', sends: 'Nothing', receives: 'Records', source: 'The route', provenance: 'manual' }]);
+    const record = page(id).captures.desktop;
+    assert.ok(inPlace(record), `killed before file change ${step}: the picture in place is the recorded one`);
+    if (record.sha256 === second) assert.ok(files(id).some(name => name.startsWith('history/') && name.endsWith('.png') && hash(join(data, 'captures', id, name)) === first), `killed before file change ${step}: the first picture is in history`);
+    if (!signal) return assert.ok(step > 4 && record.sha256 === second);
+  }
+});
