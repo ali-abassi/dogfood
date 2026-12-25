@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -31,4 +31,49 @@ test('a link that leads nowhere does not stop the handoff', () => {
     assert.equal(status, 0, stderr);
     assert.equal(answer.docs.plan, 'docs/plans/2026-01-01-launch.md');
   }
+});
+
+test('a saved change exits 0 even when the last check failed, and a failed check exits 1', () => {
+  dogfood(['task', 'add', '--input', '-'], { id: 'pay', title: 'Pay', outcome: 'A visitor can pay.', checks: [{ id: 'fails', command: ['false'] }] });
+  dogfood(['task', 'claim', 'pay']);
+  assert.equal(dogfood(['verify', 'pay']).status, 1);
+  const updated = dogfood(['task', 'update', 'pay', '--input', '-'], { handoff: 'The card form is next.' });
+  assert.equal(updated.answer.handoff, 'The card form is next.');
+  assert.equal(updated.status, 0);
+  assert.equal(dogfood(['task', 'claim', 'pay']).status, 0, 'claiming your own task again is safe');
+});
+
+test('a scan or a test run that did not succeed exits 1', () => {
+  const program = (path, source) => { mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, `#!/usr/bin/env node\n${source}\n`, { mode: 0o700 }); };
+  program(join(directory, 'bin/agent-browser'), `const refused = process.argv.some(value => value.startsWith('http'));
+console.log(JSON.stringify(refused ? { success: false, error: 'net::ERR_CONNECTION_REFUSED' } : { success: true, data: {} }));`);
+  program(join(checkout, 'node_modules/.bin/vitest'), 'process.exit(1);');
+  env.PATH = `${join(directory, 'bin')}:${env.PATH}`;
+  mkdirSync(join(checkout, 'src'));
+  writeFileSync(join(checkout, 'src/home.test.ts'), '');
+  dogfood(['attach-url', 'http://127.0.0.1:9']);
+  const tests = [{ id: 'home', label: 'Home', file: 'src/home.test.ts', reason: 'Home has to open for a visitor.' }];
+  dogfood(['tool', 'dogfood_register_page', '--input', '-'], { project: 'shop', page: { id: 'home', name: 'Home', group: 'Public', route: '/', features: [{ id: 'read', name: 'Read the page' }], tests, untestedNote: 'Nothing else was checked.' } });
+  const scan = dogfood(['scan']);
+  assert.deepEqual(scan.answer?.failed?.map(item => item.page), ['home'], scan.stderr);
+  assert.equal(scan.status, 1);
+  const run = dogfood(['tool', 'dogfood_run_tests', '--input', '-'], { project: 'shop', page: 'home' });
+  assert.notEqual(run.answer?.run?.status, 'passed', run.stderr);
+  assert.equal(run.status, 1);
+});
+
+test('a request whose task checks failed exits 1', () => {
+  const git = (...args) => execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8' }).trim();
+  const request = dogfood(['board', 'create', '--input', '-'], { title: 'Refund', request: 'Add refunds.', backend: 'codex' }).answer;
+  const owner = `request:${request.id}`;
+  dogfood(['task', 'add', '--input', '-'], { id: 'refund', title: 'Refund', outcome: 'A visitor gets money back.', checks: [{ id: 'fails', command: ['false'] }] });
+  dogfood(['task', 'claim', 'refund', '--agent', owner]);
+  const worktree = join(directory, 'request'), file = join(env.DOGFOOD_DATA, 'agent-board/shop.json');
+  git('worktree', 'add', '-q', worktree, '-b', 'request');
+  const board = JSON.parse(readFileSync(file, 'utf8'));
+  Object.assign(board.cards[0], { status: 'review', taskId: 'refund', checkout: worktree, baseRevision: git('rev-parse', 'HEAD'), turn: 1, seenTurn: 1 });
+  writeFileSync(file, JSON.stringify(board));
+  const verified = dogfood(['board', 'verify-task', request.id]);
+  assert.match(verified.answer?.comments?.at(-1).text ?? verified.stderr, /did not pass/);
+  assert.equal(verified.status, 1);
 });
