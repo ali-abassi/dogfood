@@ -135,6 +135,14 @@ test('work of the person that Git was told to overlook is refused with a reason 
   assert.equal(readFileSync(join(value.source, 'app.txt'), 'utf8'), 'my own local value\n');
 });
 
+test('an ignored file of the person where the change needs a folder is refused with a reason and kept', () => {
+  const value = request({ '.gitignore': 'cache\n' }); write(value.source, { cache: 'my own notes\n' });
+  write(value.checkout, { '.gitignore': '\n', 'cache/x.txt': 'from the agent\n' });
+  const { fingerprint } = inspectAgentChanges(value.id, value.card);
+  assert.throws(() => integrateAgentCard(value.id, 'card-1', { fingerprint }), error => error.status === 409 && /in the place of a folder/.test(error.message));
+  assert.equal(readFileSync(join(value.source, 'cache'), 'utf8'), 'my own notes\n');
+});
+
 function indexLock(directory) { return `${git(directory, 'rev-parse', '--path-format=absolute', '--git-path', 'index').trim()}.lock`; }
 test('index locks left by a server that was killed during a save are cleared, those of a running Git command are kept', () => {
   const value = request(); write(value.checkout, { 'app.txt': 'after\n' }); apply(value);
