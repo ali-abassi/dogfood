@@ -51,7 +51,7 @@ test('a passing test result counts only for the code and the test files it ran',
 
   write('app.js', 'broken');
   git('commit', '-qam', 'second');
-  assert.deepEqual([testsPart().status, testsPart().text], ['untested', 'The code or the list of tests changed after the automated tests ran. Run them again.']);
+  assert.deepEqual([testsPart().status, testsPart().text], ['untested', 'The automated tests have not run on the current code and list of tests. Run them again.']);
   assert.doesNotMatch(auditHasTests().missing, /automated tests/, 'finishing an audit still does not depend on the code version');
   await runTests('app', 'home');
   assert.deepEqual([testsPart().status, testsPart().text], ['needs_work', 'The automated tests fail.']);
