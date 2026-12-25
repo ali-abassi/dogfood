@@ -228,16 +228,18 @@ export function choose(selector, value) {
   fire(field, 'change');
 }
 
+const wait = globalThis.setTimeout;
 export async function until(ready, what) {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     if (ready()) return;
-    await new Promise(done => setTimeout(done, 10));
+    await new Promise(done => wait(done, 10));
   }
   throw new Error(`Never happened: ${what}`);
 }
 
-// Puts the page in place and starts the app on it, talking to a real dogfood server.
-export async function openApp(url, search) {
+// Puts the page in place and starts the app on it, talking to a real dogfood server. The app's timers never hold a test
+// open, and with hurry they run that many times faster.
+export async function openApp(url, search, { hurry = 1 } = {}) {
   const body = createElement('body');
   const app = elementFrom('div', ' id="app"');
   const real = globalThis.fetch;
@@ -253,6 +255,7 @@ export async function openApp(url, search) {
     addEventListener() {}, scrollTo() {}, scrollBy() {}, matchMedia: () => ({ matches: false }),
     history: { replaceState: (_, __, to) => { location.href = new URL(to, url).href; } },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    setTimeout: (run, time = 0) => wait(run, time / hurry).unref(),
     fetch: (to, options = {}) => real(new URL(to, url), { ...options, headers: { ...options.headers, Origin: url } }),
   });
   const { loadProject, render } = await import('../public/js/app.mjs');

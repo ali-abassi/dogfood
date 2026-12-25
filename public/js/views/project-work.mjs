@@ -1,19 +1,11 @@
 import { state } from '../state.mjs';
 import { readJson } from '../api.mjs';
 import { escapeHtml } from '../format.mjs';
-import { loadProject } from '../app.mjs';
+import { loadProject, render } from '../app.mjs';
 import { openBoardRequest } from './board.mjs';
 let timer;
 function local() { return state.projectWork ??= { key: '', data: null, loading: false, error: '', at: 0 }; }
-function restoreDisclosure() { const details = document.querySelector('.project-current-work details'); if (details) details.open = true; }
-function refreshPanel() {
-  const panel = document.querySelector('.project-current-work');
-  if (!panel || panel.contains(document.activeElement)) return;
-  const expanded = panel.querySelector('details')?.open;
-  panel.outerHTML = projectWorkMarkup();
-  if (expanded) restoreDisclosure();
-}
-function finishRefresh(current, key) { current.loading = false; current.at = Date.now(); if (state.view === 'overview' && state.project.id === key) refreshPanel(); }
+function finishRefresh(current, key) { current.loading = false; current.at = Date.now(); if (state.view === 'overview' && state.project.id === key) render(); }
 async function refresh(key) {
   const current = local(); current.loading = true;
   try { const data = await readJson(`/api/projects/${encodeURIComponent(key)}/context`); if (current.key === key) { current.data = data; current.error = ''; } }

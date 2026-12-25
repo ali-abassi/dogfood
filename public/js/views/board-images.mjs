@@ -31,9 +31,8 @@ function draftMarkup(image, disabled) {
   const name = escapeHtml(image.file.name);
   return `<li class="board-image-draft"><img src="${escapeHtml(image.preview)}" alt="Preview of ${name}"><span title="${name}">${name}</span><button type="button" class="text-button" data-board-action="remove-image" data-image-id="${image.id}" aria-label="Remove ${name}" ${disabled ? 'disabled' : ''}>Remove</button></li>`;
 }
-export function attachmentComposer(images, disabled, previewsOnly = false) {
+export function attachmentComposer(images, disabled) {
   const previews = images.length ? `<ul class="board-image-previews" aria-label="Images to attach">${images.map(image => draftMarkup(image, disabled)).join('')}</ul>` : '';
-  if (previewsOnly) return previews;
   const disabledAttribute = disabled ? 'disabled' : '';
   return `<div class="board-image-composer"><div id="board-image-drafts" aria-live="polite">${previews}</div><input id="board-image-input" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden ${disabledAttribute}><button type="button" class="text-button board-attach-button" data-board-action="attach-images" ${disabledAttribute}>Attach images</button><span class="field-hint">or paste a screenshot · 4 images, 8 MB each</span></div>`;
 }

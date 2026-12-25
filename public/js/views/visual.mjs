@@ -66,6 +66,7 @@ export async function addSuggestedFeatures(button) {
     await reloadProjectSuggestions();
   } catch (error) { state.message = error.message; }
   render();
+  updateSuggestedButton();
 }
 
 export function updateSuggestedButton() {

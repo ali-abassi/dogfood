@@ -93,7 +93,7 @@ export function sidebarMarkup() {
 // Removing a page is rare and needs a reason on record, so it hides behind an inline form.
 function removePageMarkup(page) {
   if (state.removingPage !== page.id) return '';
-  return `<form id="remove-page-form" class="finding-form remove-page-form" novalidate><label for="remove-reason">Why should ${escapeHtml(page.name)} not be in this project?</label><textarea id="remove-reason" name="reason" rows="2" required minlength="12" maxlength="400" placeholder="For example: a duplicate of Home, or a route that redirects."></textarea><div id="remove-page-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="danger-button" type="submit">Remove page</button><button class="text-button" type="button" data-action="cancel-remove-page">Cancel</button></div></form>`;
+  return `<form id="remove-page-form" data-keep class="finding-form remove-page-form" novalidate><label for="remove-reason">Why should ${escapeHtml(page.name)} not be in this project?</label><textarea id="remove-reason" name="reason" rows="2" required minlength="12" maxlength="400" placeholder="For example: a duplicate of Home, or a route that redirects."></textarea><div id="remove-page-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="danger-button" type="submit">Remove page</button><button class="text-button" type="button" data-action="cancel-remove-page">Cancel</button></div></form>`;
 }
 
 function checkAgainLabel(page) {

@@ -11,6 +11,7 @@ import { fitDocFrame, retryDocs } from './views/docs.mjs';
 import { retryHistory } from './views/history.mjs';
 import { startQaAgent } from './views/qa-agent.mjs';
 import { app, loadProject, render, showError, start } from './app.mjs';
+import { redraw } from './redraw.mjs';
 import { answerIds, state, menuPages, activePage } from './state.mjs';
 import { agentPrompt, idleOnboarding, submitOnboarding } from './views/add-project.mjs';
 import { saveAnswer, saveQuestions, saveThings } from './views/answer.mjs';
@@ -96,13 +97,13 @@ function selectFilter(filter) {
 function openPages() {
   if (blockOpenFormNavigation()) return;
   state.browseOpen = true;
-  document.querySelector('.page-sidebar')?.classList.add('open');
+  render();
   document.querySelector('#page-search')?.focus();
 }
 
 function closePages() {
   state.browseOpen = false;
-  document.querySelector('.page-sidebar')?.classList.remove('open');
+  render();
   document.querySelector('.page-menu-toggle')?.focus();
 }
 
@@ -166,6 +167,7 @@ function showUnsavedPrompt(form) {
 
 function discardChanges() {
   closeEditors();
+  document.querySelector('.unsaved-prompt')?.remove();
   state.message = 'Discarded your changes.';
   render();
 }
@@ -317,7 +319,7 @@ function handleButton(button) {
 
 function renderSidebarPageList() {
   const list = document.querySelector('.page-groups');
-  if (list) list.innerHTML = pageOptionsMarkup(menuPages());
+  if (list) redraw(list, pageOptionsMarkup(menuPages()));
 }
 
 function selectProject(id) { loadProject(id).then(() => restoreFocus('#project-select'), error => showError(error.message)); }
@@ -432,6 +434,7 @@ export function registerEvents() {
   });
 
   app.addEventListener('submit', event => {
+    event.target.querySelector('.unsaved-prompt')?.remove();
     const handler = formHandlers.get(event.target.id);
     if (!handler) return;
     event.preventDefault();

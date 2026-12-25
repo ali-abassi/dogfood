@@ -3,6 +3,7 @@ import { helpMarkup } from './views/help.mjs';
 import { portfolioMarkup, syncPortfolio, loadPortfolio } from './views/portfolio.mjs';
 import { readJson } from './api.mjs';
 import { registerEvents } from './events.mjs';
+import { drawAfresh, redraw } from './redraw.mjs';
 import { escapeHtml } from './format.mjs';
 import { activePage, answerIds, ensureSelection, isProjectView, state } from './state.mjs';
 import { addProjectFormMarkup, welcomeMarkup } from './views/add-project.mjs';
@@ -72,20 +73,15 @@ function workspaceMarkup() {
   return `<div class="app-window">${sidebarMarkup()}<main class="work-area">${toolbarMarkup()}<div class="page-workspace">${pageContentMarkup(page)}</div></main></div>`;
 }
 
-// A new view starts at its top, so its title and instructions are the first thing seen.
+// A new view starts at its top, so its title and instructions are the first thing seen. The same view keeps its place.
 let shownView = '';
 
-function scrollToTopOnNewView() {
+function show(html) {
   const view = `${state.project?.id}/${state.view}/${state.pageId}`;
-  if (view !== shownView) window.scrollTo(0, 0);
+  if (view === shownView) return redraw(app, html);
   shownView = view;
-}
-
-// Re-rendering replaces the elements, so focus returns to the one with the same ID.
-function replaceKeepingFocus(html) {
-  const focusedId = document.activeElement?.id;
-  app.innerHTML = html;
-  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+  drawAfresh(app, html);
+  window.scrollTo(0, 0);
 }
 
 function syncCardLocation(query) { if (state.view === 'board' && state.board?.selected) query.set('card', state.board.selected); else query.delete('card'); }
@@ -98,7 +94,7 @@ function syncLocation() {
 }
 export function render() {
   if (!state.project && !state.projects.length) {
-    app.innerHTML = `${welcomeMarkup()}<div class="save-message" role="status"></div>`;
+    show(`${welcomeMarkup()}<div class="save-message" role="status"></div>`);
     return;
   }
   if (!state.project) return;
@@ -118,8 +114,7 @@ export function render() {
   syncAnnotations();
   syncPortfolio();
   syncLocation();
-  replaceKeepingFocus(`${workspaceMarkup()}<div class="save-message" role="status">${escapeHtml(state.message)}</div>`);
-  scrollToTopOnNewView();
+  show(`${workspaceMarkup()}<div class="save-message" role="status">${escapeHtml(state.message)}</div>`);
 }
 
 export function showError(message) {

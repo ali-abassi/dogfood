@@ -66,7 +66,7 @@ export function answerPanelMarkup(page, answer) {
 function answerFormMarkup(answer) {
   const current = activePage().checks[answer.id];
   const choice = (value, label) => `<label class="choice"><input type="radio" name="status" value="${value}" ${current.status === value ? 'checked' : ''} required> ${label}</label>`;
-  return `<form id="answer-form" class="answer-form" novalidate data-answer="${escapeHtml(answer.id)}"><fieldset><legend>Your answer to “${escapeHtml(answer.question)}”</legend><div class="choices">${choice('pass', 'Good')}${choice('needs_work', 'Needs work')}${choice('blocked', 'Blocked')}</div></fieldset><label for="answer-note">What did you see, or what do you need?</label><p id="answer-note-help" class="form-help">Describe what you checked, what happened, or what is blocking you. At least 12 characters.</p><textarea id="answer-note" name="note" rows="4" maxlength="1200" aria-describedby="answer-note-help answer-error" placeholder="For example: the Book button is hard to find on a phone.">${escapeHtml(current.note)}</textarea><div id="answer-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Save answer</button><button class="text-button" type="button" data-action="cancel-answer">Cancel</button></div></form>`;
+  return `<form id="answer-form" data-keep class="answer-form" novalidate data-answer="${escapeHtml(answer.id)}"><fieldset><legend>Your answer to “${escapeHtml(answer.question)}”</legend><div class="choices">${choice('pass', 'Good')}${choice('needs_work', 'Needs work')}${choice('blocked', 'Blocked')}</div></fieldset><label for="answer-note">What did you see, or what do you need?</label><p id="answer-note-help" class="form-help">Describe what you checked, what happened, or what is blocking you. At least 12 characters.</p><textarea id="answer-note" name="note" rows="4" maxlength="1200" aria-describedby="answer-note-help answer-error" placeholder="For example: the Book button is hard to find on a phone.">${escapeHtml(current.note)}</textarea><div id="answer-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Save answer</button><button class="text-button" type="button" data-action="cancel-answer">Cancel</button></div></form>`;
 }
 
 function questionTopic(topic) { return isNative(activePage()) ? ({ security: 'App safety', scraping: 'Privacy', seo: 'App readiness', accessibility: 'Accessibility' }[topic]) : questionTopics[topic]; }
@@ -94,7 +94,7 @@ function questionEditorMarkup(row, topic) {
 
 function questionsFormMarkup(page, topics) {
   const rows = topics.flatMap(topic => page.audit[topic].map(row => questionEditorMarkup(row, topic))).join('');
-  return `<form id="questions-form" class="questions-form">${rows}<div id="questions-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Save answers</button><button class="text-button" type="button" data-action="cancel-questions">Cancel</button></div></form>`;
+  return `<form id="questions-form" data-keep class="questions-form">${rows}<div id="questions-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Save answers</button><button class="text-button" type="button" data-action="cancel-questions">Cancel</button></div></form>`;
 }
 
 function questionsMarkup(page, topics) {
