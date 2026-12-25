@@ -77,3 +77,9 @@ test('a request whose task checks failed exits 1', () => {
   assert.match(verified.answer?.comments?.at(-1).text ?? verified.stderr, /did not pass/);
   assert.equal(verified.status, 1);
 });
+
+test('doctor asks for the Node version package.json asks for', () => {
+  const as = version => ['--import', `data:text/javascript,Object.defineProperty(process,"versions",{value:{...process.versions,node:"${version}"}})`];
+  assert.equal(dogfood(['doctor'], undefined, as('22.11.0')).answer.node.ok, false);
+  assert.equal(dogfood(['doctor'], undefined, as('22.12.0')).answer.node.ok, true);
+});
