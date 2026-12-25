@@ -68,6 +68,15 @@ for (const [name, config] of Object.entries(hostile)) {
   });
 }
 
+test('the saved commit carries the name and address the person set for all their repositories', () => {
+  const value = request(); write(value.checkout, { 'app.txt': 'after\n' });
+  apply(value); save(value);
+  assert.equal(git(value.source, 'log', '-1', '--format=%an <%ae> %cn <%ce>').trim(), 'Sam Example <sam@example.test> Sam Example <sam@example.test>');
+  const other = request(); write(other.checkout, { 'app.txt': 'after\n' });
+  apply(other); writeFileSync(gitConfig, ''); save(other);
+  assert.equal(git(other.source, 'log', '-1', '--format=%an <%ae>').trim(), 'Dogfood <local@dogfood.invalid>');
+});
+
 test('a worktree folder that was deleted by hand does not break other requests, and a missing one of its own is explained', () => {
   const value = request(), other = join(data, `${value.id}-other`);
   git(value.source, 'worktree', 'add', '-q', '-b', `${value.id}-other`, other); renameSync(other, `${other}-moved`);
