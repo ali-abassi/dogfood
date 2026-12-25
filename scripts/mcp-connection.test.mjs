@@ -86,3 +86,12 @@ test('a folder removed under a running server is named as the reason', async () 
     assert.match(error.message, /folder .* is gone/);
   });
 });
+
+test('a line or paragraph separator inside a text does not cut the message in two', async () => {
+  await connected(checkout, {}, async ({ call }) => {
+    await call('dogfood_init', { checkout: '.', id: 'shop' });
+    const text = 'first\u2028second\u2029third';
+    const card = await call('dogfood_agent_request', { project: 'shop', title: 'Pasted text', request: text, backend: 'codex' });
+    assert.equal((await call('dogfood_agent_card', { project: 'shop', card: card.id })).request, text);
+  });
+});

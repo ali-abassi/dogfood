@@ -2,7 +2,6 @@ import { platformTools } from './lib/platform-contract.mjs';
 import { configureProject, recordNativeCheck } from './lib/store.mjs';
 import { portfolioTools } from './lib/portfolio.mjs';
 import './lib/env.mjs';
-import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readinessTools } from './lib/readiness-tools.mjs';
@@ -703,12 +702,23 @@ async function processLine(line) {
   writeMessage(await responseFor(request));
 }
 
+// A message ends at a newline and nowhere else. readline also splits at U+2028 and U+2029, which a text may hold.
+async function* messageLines(input) {
+  let rest = '';
+  for await (const chunk of input.setEncoding('utf8')) {
+    const lines = chunk.split('\n');
+    lines[0] = rest + lines[0];
+    rest = lines.pop();
+    yield* lines;
+  }
+  yield rest;
+}
+
 async function main() {
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const stopWatching = process.env.DOGFOOD_MCP_DIRECT === '1' ? () => {} : watchToolList(toolList, () => {
     if (clientReady) writeMessage({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
   });
-  try { for await (const line of input) await processLine(line); }
+  try { for await (const line of messageLines(process.stdin)) await processLine(line); }
   finally { stopWatching(); }
 }
 
