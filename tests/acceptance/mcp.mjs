@@ -38,6 +38,7 @@ function png(filledWidth) {
 function startServer() {
   const child = spawn(process.execPath, [join(repo, 'mcp.mjs')], { env: { ...process.env, DOGFOOD_DATA: data }, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
+  const strays = [];
   let buffer = '';
   let stderr = '';
   child.stderr.on('data', text => { stderr += text; });
@@ -48,6 +49,7 @@ function startServer() {
       buffer = buffer.slice(index + 1);
       if (!line) continue;
       const message = JSON.parse(line);
+      if (message.jsonrpc !== '2.0') strays.push(line);
       pending.get(message.id)?.(message);
       pending.delete(message.id);
     }
@@ -60,7 +62,7 @@ function startServer() {
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
   });
   const notify = (method, params) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, params })}\n`);
-  return { child, request, notify, stderr: () => stderr };
+  return { child, request, notify, strays };
 }
 
 function check(name, body) {
@@ -312,8 +314,7 @@ try {
     assert.deepEqual([refused.status, refused.stderr.trim()], [1, 'Missing required arguments: page.']);
   });
 
-  const stdoutOnly = server.stderr();
-  check('the server writes nothing but protocol messages to stdout (logs go to stderr)', () => assert.equal(typeof stdoutOnly, 'string'));
+  check('the server writes nothing but protocol messages to stdout (logs go to stderr)', () => assert.deepEqual(server.strays, []));
   console.log(`\n${passed} checks passed`);
 } catch (error) {
   console.error(`FAILED after ${passed} passing checks:`, error.message);

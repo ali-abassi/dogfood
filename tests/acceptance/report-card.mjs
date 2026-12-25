@@ -280,7 +280,7 @@ try {
   settle();
   await check('SC-3 at phone width the screenshot fits the width with no sideways scrolling', () => {
     assert.ok(noSidewaysScroll());
-    assert.ok(evaluate(`document.querySelector('[data-screens-image]').getBoundingClientRect().width <= innerWidth`));
+    assert.ok(evaluate(`(() => { const { width } = document.querySelector('[data-screens-image]').getBoundingClientRect(); return width > 0 && width <= innerWidth; })()`));
   });
   browser('set', 'viewport', '1440', '900');
   settle();

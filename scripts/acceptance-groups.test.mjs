@@ -19,6 +19,9 @@ test('the CI jobs together run every acceptance suite once', () => {
   const workflow = readFileSync(join(repo, '.github/workflows/ci.yml'), 'utf8');
   const groups = /^ +group: \[(.+)\]$/m.exec(workflow)[1].split(', ');
   assert.deepEqual(groups.flatMap(group => listed(repo, group)).sort(), suiteFiles(repo));
+  assert.match(workflow, /test:acceptance -- \$\{\{ matrix\.group \}\}/);
+  // Only the job that installs ffmpeg can record the report-card suite.
+  assert.ok(listed(repo, /if: matrix\.group == '(.+)'/.exec(workflow)[1]).includes('tests/acceptance/report-card.mjs'));
 });
 
 test('a new suite joins a group by itself, and a failing one stops its group with an error', () => {
