@@ -172,8 +172,12 @@ test('two pages that already share a file each get their own at the next check',
   project.pages[1].captures.desktop.path = path;
   store.writeProject(project);
   assert.ok(!inPlace(page('shared', 'features').captures.mobile) && inPlace(page('shared', 'features-mobile').captures.desktop), 'as earlier versions left it');
+  store.createFinding('shared', 'features-mobile', { severity: 'P3', title: 'The logo is cut off', detail: 'Open the page on a computer and look at the top left.', attachCapture: true }, 'person');
+  store.recordScan('shared', 'features-mobile', scan('/features-mobile', 3, 4));
   store.recordScan('shared', 'features', scan('/features', 1, 2));
   for (const id of ['features', 'features-mobile']) assert.ok(Object.values(page('shared', id).captures).every(inPlace), id);
+  const { captures, findings } = page('shared', 'features-mobile');
+  assert.equal(`/${findings[0].evidence}`, captures.desktop.path, 'the bug still shows its own page');
 });
 
 const gate = (...args) => spawnSync(process.execPath, ['scripts/gate.mjs', '--verbose', ...args], { cwd: new URL('..', import.meta.url), env: process.env, encoding: 'utf8' });

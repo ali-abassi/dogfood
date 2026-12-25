@@ -17,6 +17,10 @@ test('a project opens, reports and records a release even when one page has a br
   for (const [id, route] of Object.entries(routes)) store.registerPage('links', { id, name: id, group: 'Pages', route });
   const view = store.projectView(store.readProject('links'));
   assert.deepEqual(view.pages.map(page => page.progress.status), Array(4).fill('untested'));
+  const handMade = store.readProject('links');
+  delete handMade.pages[1].route;
+  handMade.pages[2].captures.desktop = { state: 'rendered', fullPage: true, sha256: 'a'.repeat(64) };
+  assert.equal(store.projectView(handMade).pages.length, 4, 'also with fields missing from a project written by hand');
   assert.match(projectReport('links'), /broken/);
   store.updateFeature('links', store.addFeatures('links', 'about', [{ name: 'Pay' }], 'person').pages[3].id, 'pay', { requiresLive: true }, 'person');
   store.recordVerdicts('links', 'about', { features: [{ id: 'pay', status: 'pass', note: 'Paid once in the local build.' }] }, 'person');
