@@ -12,6 +12,7 @@ process.env.DOGFOOD_DATA = data;
 const storeFile = new URL('../lib/store.mjs', import.meta.url).href;
 const store = await import(storeFile);
 const { checkoutRevision } = await import('../lib/revision.mjs');
+const { captureHistory } = await import('../lib/history.mjs');
 after(() => rmSync(data, { recursive: true, force: true }));
 
 function chunk(type, body) {
@@ -132,4 +133,37 @@ test('a crash at any moment of saving a screenshot loses no picture and never le
     if (record.sha256 === second) assert.ok(files(id).some(name => name.startsWith('history/') && name.endsWith('.png') && hash(join(data, 'captures', id, name)) === first), `killed before file change ${step}: the first picture is in history`);
     if (!signal) return assert.ok(step > 4 && record.sha256 === second);
   }
+});
+
+test('the pages /features and /features/mobile keep their own pictures, and an unchanged site stays checked', () => {
+  store.createProject({ id: 'pair', name: 'Pair', url: origin });
+  const ids = ['features', 'features-mobile'];
+  const routes = { features: '/features', 'features-mobile': '/features/mobile' };
+  const looks = { features: [1, 2], 'features-mobile': [3, 4] };
+  for (const id of ids) store.registerPage('pair', { id, name: id, group: 'Pages', route: routes[id], features: [{ id: 'read', name: 'Read it' }] });
+  const check = id => store.recordScan('pair', id, scan(routes[id], ...looks[id]));
+  ids.forEach(check);
+  const pictures = () => ids.flatMap(id => Object.values(page('pair', id).captures));
+  assert.equal(new Set(pictures().map(record => record.path)).size, 4);
+  assert.ok(pictures().every(inPlace));
+  const paths = pictures().map(record => record.path);
+  ids.forEach(check);
+  assert.deepEqual(ids.map(id => Object.values(page('pair', id).scan.changes).map(change => change.changed)), [[false, false], [false, false]]);
+  assert.deepEqual(pictures().map(record => record.path), paths, 'a page keeps its files');
+  assert.deepEqual(ids.map(id => Object.values(captureHistory('pair', id)).map(shots => shots.length)), [[2, 2], [2, 2]], 'and its own history');
+});
+
+test('two pages that already share a file each get their own at the next check', () => {
+  store.createProject({ id: 'shared', name: 'Shared', url: origin });
+  for (const id of ['features', 'features-mobile']) store.registerPage('shared', { id, name: id, group: 'Pages', route: `/${id}` });
+  store.recordScan('shared', 'features', scan('/features', 1, 2));
+  store.recordScan('shared', 'features-mobile', scan('/features-mobile', 3, 4));
+  const project = store.readProject('shared');
+  const path = '/captures/shared/features-mobile.png';
+  writeFileSync(join(data, path), readFileSync(join(data, project.pages[1].captures.desktop.path)));
+  project.pages[1].captures.desktop.path = path;
+  store.writeProject(project);
+  assert.ok(!inPlace(page('shared', 'features').captures.mobile) && inPlace(page('shared', 'features-mobile').captures.desktop), 'as earlier versions left it');
+  store.recordScan('shared', 'features', scan('/features', 1, 2));
+  for (const id of ['features', 'features-mobile']) assert.ok(Object.values(page('shared', id).captures).every(inPlace), id);
 });
