@@ -96,6 +96,37 @@ test('variables that Git sets for its own hooks do not point the board at anothe
   finally { delete process.env.GIT_DIR; }
 });
 
+const habits = {
+  'moved a file with git and edited it': value => { git(value.checkout, 'mv', 'src/app.txt', 'src/main.txt'); write(value.checkout, { 'src/main.txt': 'moved and edited\n' }); return ['src/main.txt', 'moved and edited\n']; },
+  'staged a file and edited it again': value => { write(value.checkout, { 'app.txt': 'draft\n' }); git(value.checkout, 'add', 'app.txt'); write(value.checkout, { 'app.txt': 'final\n' }); return ['app.txt', 'final\n']; },
+  'committed its work': value => { write(value.checkout, { 'app.txt': 'committed\n' }); git(value.checkout, 'commit', '-qam', 'Agent commit'); return ['app.txt', 'committed\n']; },
+  'removed a file with git and wrote it again': value => { git(value.checkout, 'rm', '-q', 'app.txt'); write(value.checkout, { 'app.txt': 'rewritten\n' }); return ['app.txt', 'rewritten\n']; },
+};
+for (const [habit, work] of Object.entries(habits)) {
+  test(`a request can be applied, saved and continued after its agent ${habit}`, () => {
+    const value = request(), agentHead = () => git(value.checkout, 'rev-parse', 'HEAD').trim();
+    const [name, text] = work(value), own = agentHead();
+    apply(value);
+    const receipt = save(value);
+    assert.equal(receipt.continuationReady, true); assert.equal(saved(value, name), text);
+    assert.equal(agentHead(), receipt.savedRevision); assert.equal(git(value.checkout, 'status', '--porcelain'), '');
+    assert.match(git(value.checkout, 'reflog', '--format=%H'), new RegExp(own), 'the agent\'s own commit stays reachable');
+  });
+}
+
+test('a change that the patch cannot show is withheld instead of offered', () => {
+  const kept = request({ 'local.txt': 'keep me\n' });
+  git(kept.checkout, 'rm', '-q', '--cached', 'local.txt'); write(kept.checkout, { '.gitignore': 'local.txt\n' });
+  const review = inspectAgentChanges(kept.id, kept.card);
+  assert.match(review.files.find(file => file.path === 'local.txt').omittedReason, /stopped tracking this file/);
+  assert.equal(review.integration.available, false);
+  // A "-diff" attribute hides the lines from a plain diff; the review and the patch still carry them.
+  const quiet = request({ '.gitattributes': '*.lock -diff\n', 'deps.lock': 'one\n' });
+  write(quiet.checkout, { 'deps.lock': 'two\n' });
+  assert.match(apply(quiet).files[0].patch, /-one\n\+two/); save(quiet);
+  assert.equal(saved(quiet, 'deps.lock'), 'two\n');
+});
+
 test('work of the person that Git was told to overlook is refused with a reason and never overwritten', () => {
   const value = request(); write(value.checkout, { 'app.txt': 'after\n' });
   git(value.source, 'update-index', '--assume-unchanged', 'app.txt'); write(value.source, { 'app.txt': 'my own local value\n' });
