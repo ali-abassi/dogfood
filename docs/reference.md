@@ -73,7 +73,7 @@ page or feature, then save it for later or explicitly **Create & start**. Discov
 requests use the same durable conversations with distinct authority from implementation.
 
 The board starts agents through `pal`, which is not publicly available yet, and the native agent's existing sign-in.
-Without it, save the request and give it to your own agent with `dogfood board show CARD --project PROJECT`.
+Without it, save the request; it shows the command that hands it to your own agent.
 Run `dogfood doctor --project YOUR_PROJECT --require-agents` to check local tooling and the running
 dispatcher. The native context includes the stable project ID, linked outcome/scope/checks and
 browser contract. Set the server's `DOGFOOD_BROWSER_SESSION` and `DOGFOOD_BROWSER_PROFILE` to the
@@ -123,7 +123,7 @@ npm run onboard -- https://site.example
 
 Onboarding finds same-site pages from rendered links and `/sitemap.xml`, registers them, and records a validated full-page desktop and mobile screenshot plus measured page facts. It can scan up to 50 pages. Install the browser once with `npm i -g agent-browser`. To scan signed-in pages, pass a Chrome profile such as `Default` with `npm run onboard -- https://site.example --profile Default` or the `browserProfile` field in the app or MCP tool. Add `--ai-review` (the checkbox in the app, or `confirmAiReviewUsage` in `dogfood_onboard_project`) to also run the AI check on every page, so each arrives with answers for Looks right, Clear purpose, and Easy to use, and suggestions for what people can do there; it uses the configured paid provider and records usage/cost. Check every page again after a deploy with the overview's **Check all pages** button, `npm run scan -- <project-id>`, or `dogfood_scan_project`; each reports which pages look different since the previous check. A page counts as changed when its screenshot size changed or more than 0.5% of pixels differ (`changeThreshold` in `lib/diff.mjs`). Good answers with evidence older than the last visual change read Recheck until they are answered again; list page IDs to check only those pages.
 
-`npm run report -- <project-id> > report.md` writes a shareable Markdown summary: what needs work first, every page's six answers, open bugs, and what the evidence does not prove.
+`npm run --silent report -- <project-id> > report.md` writes a shareable Markdown summary: what needs work first, every page's six answers, open bugs, and what the evidence does not prove.
 
 `npm run gate -- <project-id> [page-id ...]` applies the same completion gate as `dogfood_complete` from the command line: it exits 0 only when every named page (or every page) is complete, 1 with each page's missing evidence when one is not, and 2 for an unknown project or page. Other tools can require page QA with it; an agent runner can run it after every worker turn.
 
@@ -230,7 +230,7 @@ A page is done only when its validated full-page computer and phone screenshots 
 
 - `npm test` runs the unit tests; `npm run check` validates syntax and the demo manifest; `npm run lint` keeps every function at cyclomatic complexity 5 or less.
 - `npm run test:acceptance` runs the end-to-end suites in `tests/acceptance/`. All but the MCP suite drive a real headless browser, so they need agent-browser. Set `DOGFOOD_RECORD_DIR` to keep a video of the report-card suite, which walks through the whole app the way a person would. CI keeps that video and every suite's result with each run, so anyone can see the checks happen.
-- CI runs the unit tests, the checks, lint, and every acceptance suite (in headless Chrome) on every push.
+- CI runs the unit tests, the checks, lint, and every acceptance suite (in headless Chrome) on every push. The suites run in four groups side by side; `npm run test:acceptance -- <group>` runs one of them (`tests/run-acceptance.mjs`).
 
 ## License
 

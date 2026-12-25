@@ -408,7 +408,7 @@ try {
     chmodSync(fake, 0o600);
     const saved = await fetch(`${server.url}/api/projects/tidepool/board/cards`, { method: 'POST', headers: { origin: server.url, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Hand off', request: 'Clarify the heading.', backend: 'claude' }) }).then(r => r.json());
     browser('open', `${server.url}/?project=tidepool&view=board&card=${saved.id}`);
-    await until(() => page(`document.body.innerText.includes("dogfood board show ${saved.id} --project tidepool")`));
+    await until(() => page(`document.body.innerText.includes("board show ${saved.id} --project tidepool")`));
     assert.equal(page('!!document.querySelector("[data-board-action=run]")'), false);
     capture('without-pal');
   });

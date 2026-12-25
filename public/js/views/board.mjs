@@ -114,7 +114,7 @@ function startAction(card) {
 }
 function unavailableReason(card) {
   if (runnerAvailable(card.backend)) return '';
-  return `Starting agents from the board needs pal, which is not publicly available yet. Give this request to your own agent: dogfood board show ${card.id} --project ${state.project.id}`;
+  return `Starting agents from the board needs pal, which is not publicly available yet. Give this request to your own agent: ${board().data.command} board show ${card.id} --project ${state.project.id}`;
 }
 const statusActions = {
   running: () => actionButton('stop', 'Stop agent'),

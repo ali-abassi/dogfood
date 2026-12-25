@@ -335,7 +335,7 @@ code { font-family: var(--mono); }
 .answer-legend { display: none; }
 .overview-empty { display: grid; justify-items: start; gap: 12px; padding: 20px 16px; color: var(--secondary); font-size: 13.5px; }
 .overview-empty p { margin: 0; }
-.integrity-notice { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: var(--orange-tint); font-size: 13px; }
+.integrity-notice { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: var(--orange-tint); font-size: 13px; overflow-wrap: anywhere; }
 .suggestions-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 16px 0 0; font-size: 13.5px; }
 
 /* Status pills (page status in the heading) and sidebar marks */
