@@ -76,6 +76,8 @@ try {
       design: { status: 'blocked', note: 'Waiting on the brand fonts from the designer.' },
     },
   }) });
+  // An agent answers through its own command.
+  execFileSync(process.execPath, [join(repo, 'mcp.mjs'), 'dogfood_record_verdicts', JSON.stringify({ project: 'tidepool', page: 'classes', agent: 'codex', checks: { purpose: { status: 'pass', note: 'The heading says which classes there are and for whom.' } } })], { env: { ...process.env, DOGFOOD_DATA: data } });
   const seeded = await api('/api/projects/tidepool');
 
   browser('open', url);
@@ -175,14 +177,20 @@ try {
     assert.deepEqual(row, { summary: shortReason(open.summary), view: open.id });
   });
 
+  page(`document.querySelector('[data-page="classes"]').click() || true`);
+  settle();
+  page(`document.querySelector('[data-answer-row="purpose"]').click() || true`);
+  settle();
+  check('an answer an agent gave names the agent', () => {
+    assert.match(page(`document.querySelector('[data-answer-source]').textContent`), /^From codex/);
+  });
+
   page(`document.querySelector('[data-page="home"]').click() || true`);
   settle();
   page(`document.querySelector('[data-answer-row="purpose"]').click() || true`);
   settle();
-  check('an answer given in the app says it came from you; agent answers name the agent', () => {
+  check('an answer given in the app says it came from you', () => {
     assert.match(page(`document.querySelector('[data-answer-source]').textContent`), /^From you/);
-    const agentNamed = seeded.pages.flatMap(item => item.progress.answers).flatMap(answer => answer.parts).find(part => part.source === 'verdict' && String(part.by).startsWith('agent:'));
-    if (agentNamed) assert.doesNotMatch(agentNamed.by.slice(6), /^you$/);
   });
   page(`document.querySelector('[data-action="back-to-report"]').click() || true`);
   settle();

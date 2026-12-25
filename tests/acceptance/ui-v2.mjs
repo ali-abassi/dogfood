@@ -271,7 +271,8 @@ try {
   page(`(() => { const form = document.querySelector('#add-project-form'); form.querySelector('input[type="url"]').value = 'ftp://nope'; form.requestSubmit(); return true; })()`);
   settle();
   check('an invalid URL is explained without starting onboarding', () => {
-    assert.match(page('document.body.textContent'), /http/i);
+    assert.match(page(`document.querySelector('#add-project-form [role="alert"]')?.textContent ?? ''`), /http:\/\/ or https:\/\//);
+    assert.equal(page(`document.querySelector('#add-project-form button[type="submit"]')?.disabled`), false);
   });
 
   const errors = browser('errors').trim();

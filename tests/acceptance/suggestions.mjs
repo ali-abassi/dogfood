@@ -108,8 +108,7 @@ try {
   browser('wait', '500');
   check('SG-2 the review fits a phone screen and its Add button stays reachable', () => {
     assert.equal(evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), true);
-    const add = evaluate(`(() => { const button = document.querySelector('button[data-action="add-project-suggestions"]'); if (!button) return 'no review'; const box = button.getBoundingClientRect(); return box.bottom <= innerHeight && box.top >= 0; })()`);
-    assert.ok(add === true || add === 'no review', String(add));
+    assert.equal(evaluate(`(() => { const box = document.querySelector('button[data-action="add-project-suggestions"]')?.getBoundingClientRect(); return Boolean(box?.height) && box.top >= 0 && box.bottom <= innerHeight; })()`), true);
   });
   browser('set', 'viewport', '1440', '900');
   evaluate(`(() => { const real = window.fetch.bind(window); window.fetch = (input, options) => new URL(String(input), location.href).pathname.endsWith('/suggestions') ? new Promise(done => setTimeout(() => done(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } })), 1500)) : real(input, options); return true; })()`);
