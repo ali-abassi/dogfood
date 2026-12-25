@@ -1,7 +1,7 @@
 // What the running server refuses, and what it says about itself, to anyone but the person at this computer.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -30,8 +30,12 @@ before(async () => {
   const project = JSON.parse(readFileSync(manifest, 'utf8'));
   project.source.checkout = checkout;
   writeFileSync(manifest, JSON.stringify(project));
+  // Stands in for the browser tool: it takes a second, so a page check is still running when the next request comes.
+  mkdirSync(join(data, 'bin'));
+  writeFileSync(join(data, 'bin/agent-browser'), '#!/bin/sh\nexec sleep 1\n', { mode: 0o755 });
   port = await freePort();
-  server = spawn(process.execPath, [join(repo, 'server.mjs')], { env: { ...process.env, DOGFOOD_DATA: data, DOGFOOD_PORT: String(port) }, stdio: ['ignore', 'pipe', 'ignore'] });
+  const env = { ...process.env, DOGFOOD_DATA: data, DOGFOOD_PORT: String(port), DOGFOOD_BROWSER_SESSION: '', PATH: `${join(data, 'bin')}:${process.env.PATH}` };
+  server = spawn(process.execPath, [join(repo, 'server.mjs')], { env, stdio: ['ignore', 'pipe', 'ignore'] });
   await new Promise((done, failed) => {
     server.stdout.on('data', chunk => { if (String(chunk).includes('dogfood: http')) done(); });
     server.on('close', () => failed(new Error('The server did not start.')));
@@ -113,4 +117,14 @@ test('other computers on the network cannot connect', async t => {
   if (!outside.length) return t.skip('this computer has no network address');
   assert.equal(await refused('127.0.0.1'), false);
   for (const address of outside) assert.equal(await refused(address), true, 'the server answered on a network address');
+});
+
+test('checking all pages twice at once is one check, and a different one has to wait', async () => {
+  const start = options => send('/api/projects/tidepool/scan', { method: 'POST', headers: { ...json, Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify(options) });
+  const first = await start({});
+  assert.equal(first.status, 202, first.text);
+  assert.equal((await start({})).text, first.text);
+  const other = await start({ tier: 'live' });
+  assert.equal(other.status, 409, other.text);
+  assert.match(other.text, /already running/);
 });
