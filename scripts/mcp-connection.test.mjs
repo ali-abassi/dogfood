@@ -144,3 +144,11 @@ test('a cancelled call stops its check, a waiting one never starts, and neither 
     await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } }, 'the check stops');
   });
 });
+
+test('a client newer than Dogfood is offered the newest version Dogfood speaks', async () => {
+  await connected(checkout, {}, async ({ request }) => {
+    const agreed = async protocolVersion => (await request('initialize', { protocolVersion })).result.protocolVersion;
+    assert.equal(await agreed('2099-01-01'), '2025-11-25');
+    assert.equal(await agreed('2024-11-05'), '2024-11-05');
+  });
+});

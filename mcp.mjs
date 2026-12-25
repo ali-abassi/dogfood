@@ -45,7 +45,7 @@ function competitorView(competitor) {
   return { id, name, url, scannedAt: scan?.scannedAt ?? null, summary, pages: (scan?.pages ?? []).map(competitorPageView) };
 }
 
-const supportedVersions = new Set(['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']);
+const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const agentPattern = /^[A-Za-z0-9-]{1,40}$/;
 const packageInfo = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const verdictValues = [...verdicts];
@@ -605,7 +605,7 @@ function rpcError(id, code, message) {
 
 function initialize({ protocolVersion }) {
   return {
-    protocolVersion: supportedVersions.has(protocolVersion) ? protocolVersion : '2024-11-05',
+    protocolVersion: supportedVersions.includes(protocolVersion) ? protocolVersion : supportedVersions[0],
     capabilities: { tools: { listChanged: true } },
     serverInfo: { name: 'dogfood', version: packageInfo.version },
   };
