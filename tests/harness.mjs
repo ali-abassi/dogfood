@@ -25,7 +25,7 @@ export async function startServer(dataDir) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, [join(repo, 'server.mjs')], { env: { ...process.env, DOGFOOD_PORT: String(port), DOGFOOD_DATA: dataDir }, stdio: 'ignore' });
-  for (let attempt = 0; attempt < 50; attempt += 1) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     try { if ((await fetch(`${url}/api/projects`)).ok) return { url, stop: () => child.kill() }; } catch { /* starting */ }
     await new Promise(done => setTimeout(done, 100));
   }

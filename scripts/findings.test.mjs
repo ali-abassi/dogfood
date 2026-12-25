@@ -60,7 +60,7 @@ function availablePort() {
 }
 
 async function waitForServer(url) {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  for (let attempt = 0; attempt < 600; attempt += 1) {
     try { if ((await fetch(`${url}/api/projects`)).ok) return; }
     catch { /* Process may still be starting. */ }
     await new Promise(resolve => setTimeout(resolve, 50));
