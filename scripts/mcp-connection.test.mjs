@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, test } from 'node:test';
+
+const directory = realpathSync(mkdtempSync(join(tmpdir(), 'dogfood-mcp-connection-')));
+const data = join(directory, 'data'), checkout = join(directory, 'shop');
+const entry = resolve('mcp.mjs');
+after(() => rmSync(directory, { recursive: true, force: true }));
+mkdirSync(checkout);
+writeFileSync(join(checkout, 'app.txt'), 'one\n');
+const git = (...args) => execFileSync('git', ['-C', checkout, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { stdio: 'pipe' });
+git('init', '-q'); git('add', '.'); git('commit', '-qm', 'baseline');
+
+// Speaks newline-delimited JSON-RPC as an MCP client does, from the folder its agent works in.
+function connect(cwd, more = {}) {
+  const env = { ...process.env, DOGFOOD_DATA: data, ...more };
+  for (const key of ['DOGFOOD_NATIVE_REQUEST', 'DOGFOOD_PROJECT', 'DOGFOOD_REQUEST_ID']) if (!more[key]) delete env[key];
+  const child = spawn(process.execPath, [entry], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+  const waiting = new Map(), answered = [];
+  let buffer = '', nextId = 0;
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', chunk => {
+    const lines = (buffer + chunk).split('\n');
+    buffer = lines.pop();
+    for (const message of lines.map(line => JSON.parse(line))) { answered.push(message.id); waiting.get(message.id)?.(message); }
+  });
+  const send = message => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  function request(method, params, id = ++nextId) {
+    return new Promise((done, fail) => {
+      const timer = setTimeout(() => fail(new Error(`No answer to ${method}.`)), 10_000);
+      waiting.set(id, message => { clearTimeout(timer); done(message); });
+      send({ id, method, params });
+    });
+  }
+  async function call(name, input, id) {
+    const { result } = await request('tools/call', { name, arguments: input }, id);
+    const { text } = result.content[0];
+    return result.isError ? { error: text } : JSON.parse(text);
+  }
+  return { answered, send, request, call, close: () => new Promise(done => { child.once('close', done); child.stdin.end(); }) };
+}
+
+async function connected(cwd, more, use) {
+  const peer = connect(cwd, more);
+  try { return await use(peer); } finally { await peer.close(); }
+}
+
+test('a relative checkout is the folder the agent works in, never the Dogfood folder', async () => {
+  await connected(checkout, {}, async ({ call }) => {
+    assert.equal((await call('dogfood_init', { checkout: '.', id: 'shop' })).source.checkout, checkout);
+    await call('dogfood_create_project', { id: 'made', name: 'Made', checkout: '.' });
+    assert.equal(JSON.parse(readFileSync(join(data, 'projects', 'made.json'), 'utf8')).source.checkout, checkout);
+    assert.equal((await call('dogfood_configure_project', { project: 'made', by: 'agent', source: { checkout: '../shop' } })).source.checkout, checkout);
+    assert.match((await call('dogfood_create_project', { id: 'empty', name: 'Empty', checkout: '' })).error, /URL or local checkout is required/);
+  });
+});
+
+test('an agent in its request worktree cannot approve its own work over MCP, but can post evidence', async () => {
+  const board = join(data, 'agent-board', 'shop.json');
+  const card = await connected(checkout, {}, async ({ call }) => {
+    await call('dogfood_init', { checkout: '.', id: 'shop' });
+    return call('dogfood_agent_request', { project: 'shop', title: 'Greeting', request: 'Add a greeting.', backend: 'codex' });
+  });
+  const worktree = join(directory, 'request');
+  git('worktree', 'add', '-q', worktree, '-b', 'request');
+  const document = JSON.parse(readFileSync(board, 'utf8'));
+  document.cards[0].checkout = worktree;
+  writeFileSync(board, JSON.stringify(document));
+  const approve = ({ call }) => call('dogfood_set_active_projects', { agent: 'worker', input: { projects: ['shop'] } });
+  assert.match((await connected(worktree, {}, approve)).error, /explicit operator action/);
+  const comment = ({ call }) => call('dogfood_agent_comment', { project: 'shop', card: card.id, text: 'Checked the greeting.', send: false });
+  assert.equal((await connected(worktree, { DOGFOOD_NATIVE_REQUEST: '1' }, comment)).comments.at(-1).by, 'agent');
+  assert.deepEqual((await connected(checkout, {}, approve)).projects, ['shop'], 'the operator still can');
+});
+
+test('a folder removed under a running server is named as the reason', async () => {
+  const gone = join(directory, 'gone');
+  mkdirSync(gone);
+  await connected(gone, {}, async ({ request }) => {
+    await request('ping');
+    rmSync(gone, { recursive: true });
+    const { error } = await request('tools/call', { name: 'dogfood_projects', arguments: {} });
+    assert.match(error.message, /folder .* is gone/);
+  });
+});

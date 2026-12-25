@@ -164,8 +164,14 @@ function nextPages({ project }) {
   return projectView(readProject(project)).pages.filter(page => !page.progress.complete).map(page => pageOutcome(page));
 }
 
+// A stored relative checkout starts at Dogfood's folder; the one an agent sends starts at the agent's.
+function fromAgentFolder(input) {
+  const checkout = typeof input?.checkout === 'string' && input.checkout.trim();
+  return checkout ? { ...input, checkout: resolve(checkout) } : input;
+}
+
 function createDogfoodProject(input) {
-  const project = createProject(input);
+  const project = createProject(fromAgentFolder(input));
   return { project: project.id, name: project.name, pageCount: project.pages.length };
 }
 
@@ -579,7 +585,7 @@ const definitions = [
 
 definitions.push(...platformTools.map(tool => ({ ...tool, run: runPlatformTool(tool.name) })));
 function runPlatformTool(name) {
-  if (name === 'dogfood_configure_project') return ({ project, by, ...input }) => configureProject(project, input, byAgent(by));
+  if (name === 'dogfood_configure_project') return ({ project, by, source, ...input }) => configureProject(project, { ...input, source: fromAgentFolder(source) }, byAgent(by));
   return ({ project, page, ...input }) => recordNativeCheck(project, page, input);
 }
 definitions.push(...workflowTools);
