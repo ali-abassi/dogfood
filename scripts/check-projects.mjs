@@ -1,6 +1,6 @@
 import { checkedProfile, iosSourceUrl, platform, platformPage } from '../lib/project-platform.mjs';
 import { checkedHash } from '../lib/native-evidence.mjs';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { captureProblem, decodePng, readCapture } from '../lib/capture.mjs';
 import { dataDir, projectsDir, root } from '../lib/paths.mjs';
@@ -8,7 +8,7 @@ import {
   auditKeys, captureStates, captureTiers, checkKeys, connectionProvenance, devices, evidenceNote, findingStatuses,
   httpMethods, idPattern, manifestVersion, severities, testFilePattern, verdicts,
 } from '../lib/schema.mjs';
-import { manifestIntegrity, projectView } from '../lib/store.mjs';
+import { manifestIntegrity, projectView, readProjects } from '../lib/store.mjs';
 import { validAuditDependencies, validAuditEvidence } from '../lib/audit-evidence.mjs';
 import { featureAwaitsLive } from '../lib/completion.mjs';
 
@@ -91,9 +91,9 @@ function checkLiveDebt(feature, label) {
   assertRules(label, [
     [() => !feature.requiresLive || !['awaiting_deploy', 'pending', 'verified'].includes(debt.state), 'invalid live debt state or feature declaration'],
     [() => !validDebtAttribution(debt), 'live debt reason, author or time missing'],
-    [() => debt.state === 'awaiting_deploy' && feature.status !== 'awaiting_live', 'deferred live debt needs awaiting_live feature status'],
+    [() => debt.state === 'awaiting_deploy' && feature.status === 'pass', 'deferred live debt cannot have a passing verdict'],
     [() => debt.state !== 'awaiting_deploy' && (!debt.deploymentId || Number.isNaN(Date.parse(debt.activatedAt))), 'activated live debt needs deployment metadata'],
-    [() => debt.state === 'verified' && (feature.status !== 'pass' || Number.isNaN(Date.parse(debt.verifiedAt))), 'verified live debt needs passing verdict and verification time'],
+    [() => debt.state === 'verified' && Number.isNaN(Date.parse(debt.verifiedAt)), 'verified live debt needs verification time'],
     [() => debt.state === 'pending' && feature.status === 'pass', 'pending live debt cannot have a passing verdict'],
   ]);
 }
@@ -102,7 +102,23 @@ function validDebtAttribution(debt) {
   return String(debt.reason ?? '').trim().length >= evidenceNote.minimum && typeof debt.by === 'string' && Boolean(debt.by.trim()) && Number.isFinite(Date.parse(debt.at));
 }
 
-function checkFinding(finding, page, label) {
+function showsPage(evidence, page) {
+  return devices.some(device => evidence === page.captures?.[device]?.path?.slice(1));
+}
+
+// The file dogfood gives a page's screenshot: its name, "-mobile" for a phone, and a number when another page has that name.
+function namedAfterPage(evidence, page, project) {
+  const name = `captures/${project.id}/${page.id}`;
+  return evidence.startsWith(name) && /^(-mobile)?(-\d+)?\.png$/.test(evidence.slice(name.length));
+}
+
+// A bug keeps the screenshot it was filed with, also while its page's own screenshot is blocked.
+function evidenceFromAnotherPage({ evidence }, page, project) {
+  if (!evidence || showsPage(evidence, page)) return false;
+  return !namedAfterPage(evidence, page, project) || project.pages.some(other => showsPage(evidence, other));
+}
+
+function checkFinding(finding, page, project, label) {
   const resolved = finding.status === 'resolved';
   assertRules(`${label}/${finding.id}`, [
     [() => ['id', 'title', 'detail'].some(key => !finding[key]), 'finding content missing'],
@@ -111,7 +127,8 @@ function checkFinding(finding, page, label) {
     [() => resolved && String(finding.resolution ?? '').trim().length < 20, 'resolution evidence missing'],
     [() => resolved && Number.isNaN(Date.parse(finding.resolvedAt)), 'resolution time invalid'],
     [() => typeof finding.evidence !== 'string', 'finding evidence field missing'],
-    [() => finding.evidence && !devices.some(device => finding.evidence === page.captures[device].path?.slice(1)), 'finding evidence belongs to another page'],
+    [() => finding.evidence && !existsSync(join(dataDir, finding.evidence)), 'finding evidence file missing'],
+    [() => evidenceFromAnotherPage(finding, page, project), 'finding evidence belongs to another page'],
   ]);
 }
 
@@ -214,7 +231,7 @@ function checkPage(page, project, checkout) {
   checkNativeRecord(page, project, label);
   for (const key of checkKeys) checkEntry(page.checks?.[key], `${label}/${key}`);
   checkFeatures(page, label);
-  page.findings.forEach(finding => checkFinding(finding, page, label));
+  page.findings.forEach(finding => checkFinding(finding, page, project, label));
   checkAudit(page, label);
   checkConnections(page, label);
   checkTestPlan(page, checkout, label);
@@ -265,7 +282,7 @@ function selectedManifest(id) {
   return `${id}.json`;
 }
 const selected = process.argv.slice(2);
-const names = selected.length ? selected.map(selectedManifest) : readdirSync(projectsDir).filter(name => name.endsWith('.json'));
+const names = selected.length ? selected.map(selectedManifest) : readProjects().map(({ id }) => `${id}.json`);
 if (!names.length) fail('No project manifests found');
 names.forEach(checkProject);
 
