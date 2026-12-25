@@ -28,7 +28,7 @@ npm run demo
 
 <sub>A real run of the demo. Waits over 1.5 seconds are shortened.</sub>
 
-Open **[localhost:4321](http://127.0.0.1:4321)**. Tidepool is a fictional swim school showing useful, incomplete and failed QA states. Your projects and review artifacts stay in git-ignored `data/`, and the demo runs from its own copy in `data/demo` (delete that folder to start over). **Check all pages** needs a browser: `npm i -g agent-browser && agent-browser install`.
+Open **[localhost:4321](http://127.0.0.1:4321)**. Tidepool is a fictional swim school showing useful, incomplete and failed QA states. Your projects and review artifacts stay in git-ignored `data/`, and the demo runs from its own copy in `data/demo` (delete that folder to start over). **Check all pages** and the next step need a browser: `npm i -g agent-browser && agent-browser install`.
 
 The demo also serves its sample site on port 4380. If that port is busy, run `DOGFOOD_DEMO_SITE_PORT=4381 npm run demo`. To run a second demo beside the first, set both ports: `DOGFOOD_PORT=4322 DOGFOOD_DEMO_SITE_PORT=4381 npm run demo`. Each site port keeps its own copy, so one demo cannot change another.
 
@@ -41,7 +41,7 @@ npm run onboard -- http://localhost:3000 --name "My App"
 npm start
 ```
 
-The first command finds your pages, screenshots each on a computer and a phone, and records what it measured. If port 4321 is taken, run `DOGFOOD_PORT=4322 npm start`.
+The first command finds your pages, screenshots each on a computer and a phone, and records what it measured; expect several seconds a page. Later, **Check all pages** or `npm run scan -- my-app` does it again. If port 4321 is taken, run `DOGFOOD_PORT=4322 npm start`.
 
 ## The workflow
 
