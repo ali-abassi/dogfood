@@ -47,6 +47,9 @@ function competitorView(competitor) {
 
 const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const agentPattern = /^[A-Za-z0-9-]{1,40}$/;
+// Set for the worker that runs one call. The checks and agents that call starts must not inherit it.
+const isWorker = process.env.DOGFOOD_MCP_DIRECT === '1';
+delete process.env.DOGFOOD_MCP_DIRECT;
 const packageInfo = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const verdictValues = [...verdicts];
 const verdictSchema = {
@@ -626,7 +629,7 @@ async function runTool(tool, args) {
 }
 
 async function callTool(request, signal) {
-  return process.env.DOGFOOD_MCP_DIRECT === '1' ? directToolCall(request) : freshResponse(request, signal);
+  return isWorker ? directToolCall(request) : freshResponse(request, signal);
 }
 
 async function directToolCall(request) {
@@ -649,7 +652,7 @@ function pingResponse(request) {
 }
 
 function listToolsResponse(request) {
-  if (process.env.DOGFOOD_MCP_DIRECT !== '1') return freshResponse(request);
+  if (!isWorker) return freshResponse(request);
   return { jsonrpc: '2.0', id: request.id, result: { tools: toolList } };
 }
 
@@ -734,7 +737,7 @@ async function* messageLines(input) {
 }
 
 async function main() {
-  const stopWatching = process.env.DOGFOOD_MCP_DIRECT === '1' ? () => {} : watchToolList(toolList, () => {
+  const stopWatching = isWorker ? () => {} : watchToolList(toolList, () => {
     if (clientReady) writeMessage({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
   });
   try { for await (const line of messageLines(process.stdin)) processLine(line); }

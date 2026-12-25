@@ -152,3 +152,14 @@ test('a client newer than Dogfood is offered the newest version Dogfood speaks',
     assert.equal(await agreed('2024-11-05'), '2024-11-05');
   });
 });
+
+test('a check over MCP gets the environment it gets from the command line', async () => {
+  await connected(checkout, {}, async ({ call }) => {
+    await call('dogfood_init', { checkout: '.', id: 'shop' });
+    const input = { id: 'plain', title: 'Plain', outcome: 'It runs.', checks: [{ id: 'env', command: ['sh', '-c', 'env | grep ^DOGFOOD_MCP; true'] }] };
+    await call('dogfood_add_task', { project: 'shop', agent: 'worker', input });
+    await call('dogfood_claim_task', { project: 'shop', agent: 'worker', task: 'plain' });
+    const { checks } = await call('dogfood_verify_task', { project: 'shop', agent: 'worker', task: 'plain' });
+    assert.equal(checks[0].stdout, '');
+  });
+});
