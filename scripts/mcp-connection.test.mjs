@@ -19,13 +19,13 @@ function connect(cwd, more = {}) {
   const env = { ...process.env, DOGFOOD_DATA: data, ...more };
   for (const key of ['DOGFOOD_NATIVE_REQUEST', 'DOGFOOD_PROJECT', 'DOGFOOD_REQUEST_ID']) if (!more[key]) delete env[key];
   const child = spawn(process.execPath, [entry], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
-  const waiting = new Map(), answered = [];
+  const waiting = new Map(), answers = [];
   let buffer = '', nextId = 0;
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', chunk => {
     const lines = (buffer + chunk).split('\n');
     buffer = lines.pop();
-    for (const message of lines.map(line => JSON.parse(line))) { answered.push(message.id); waiting.get(message.id)?.(message); }
+    for (const message of lines.map(line => JSON.parse(line))) { answers.push(message); waiting.get(message.id)?.(message); }
   });
   const send = message => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   function request(method, params, id = ++nextId) {
@@ -40,7 +40,7 @@ function connect(cwd, more = {}) {
     const { text } = result.content[0];
     return result.isError ? { error: text } : JSON.parse(text);
   }
-  return { answered, send, request, call, close: () => new Promise(done => { child.once('close', done); child.stdin.end(); }) };
+  return { answers, raw: bytes => child.stdin.write(bytes), send, request, call, close: () => new Promise(done => { child.once('close', done); child.stdin.end(); }) };
 }
 
 async function connected(cwd, more, use) {
@@ -96,6 +96,18 @@ test('a line or paragraph separator inside a text does not cut the message in tw
   });
 });
 
+test('messages are read whole however their bytes arrive', async () => {
+  const peer = connect(checkout);
+  const message = id => JSON.stringify({ jsonrpc: '2.0', id, method: `é🐶 ${id}` });
+  const pieces = Buffer.from(`${message('pieces')}\n`), middle = pieces.indexOf(Buffer.from('🐶')) + 2;
+  peer.raw(pieces.subarray(0, middle));
+  await new Promise(done => setTimeout(done, 300));
+  peer.raw(pieces.subarray(middle));
+  peer.raw(`${message('windows')}\r\n\n${message('together')}\n${message('unfinished line')}`);
+  await peer.close();
+  assert.deepEqual(peer.answers.map(({ id, error }) => [id, error.message]), ['pieces', 'windows', 'together', 'unfinished line'].map(id => [id, `Unknown method: é🐶 ${id}`]));
+});
+
 async function until(condition, label) {
   for (const deadline = Date.now() + 10_000; !condition();) {
     assert.ok(Date.now() < deadline, label);
@@ -114,7 +126,7 @@ async function claimedCheck(call, id) {
 }
 
 test('a ping is answered while a check runs, and tool calls keep their order', async () => {
-  await connected(checkout, {}, async ({ answered, call, request }) => {
+  await connected(checkout, {}, async ({ answers, call, request }) => {
     const { started, go, input } = await claimedCheck(call, 'long');
     const verified = call('dogfood_verify_task', input, 'verify');
     const accepted = call('dogfood_accept_task', input, 'accept');
@@ -123,12 +135,12 @@ test('a ping is answered while a check runs, and tool calls keep their order', a
     writeFileSync(go, '');
     assert.equal((await verified).passed, true);
     assert.equal((await accepted).status, 'accepted');
-    assert.deepEqual(answered.slice(-3), ['ping', 'verify', 'accept']);
+    assert.deepEqual(answers.slice(-3).map(message => message.id), ['ping', 'verify', 'accept']);
   });
 });
 
 test('a cancelled call stops its check, a waiting one never starts, and neither is answered', async () => {
-  await connected(checkout, {}, async ({ answered, call, send }) => {
+  await connected(checkout, {}, async ({ answers, call, send }) => {
     const { started, input } = await claimedCheck(call, 'cancelled');
     const start = (id, name, args) => send({ id, method: 'tools/call', params: { name, arguments: args } });
     const cancel = requestId => send({ method: 'notifications/cancelled', params: { requestId } });
@@ -139,7 +151,7 @@ test('a cancelled call stops its check, a waiting one never starts, and neither 
     cancel('verify');
     const { claimed } = await call('dogfood_context', { project: 'shop' });
     assert.deepEqual(claimed.map(task => [task.id, task.handoff, task.receipt]), [['cancelled', '', null]]);
-    assert.ok(!answered.includes('verify') && !answered.includes('waiting'));
+    assert.ok(!answers.some(message => ['verify', 'waiting'].includes(message.id)));
     const pid = Number(readFileSync(started, 'utf8'));
     await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } }, 'the check stops');
   });
