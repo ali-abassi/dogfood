@@ -62,7 +62,7 @@ function overviewGroupMarkup({ group, pages }) {
 // Orange, not red: the manifest still works, but edits made outside dogfood skipped its validation.
 function integrityNoticeMarkup() {
   if (state.project.integrity !== 'edited-outside') return '';
-  return '<p class="integrity-notice" role="status">Someone changed this project’s file outside dogfood, so those changes were not checked or signed. Run <code>npm run check</code> to see what changed.</p>';
+  return `<p class="integrity-notice" role="status">Someone changed this project’s file outside dogfood, so those changes were not checked or signed. Run <code>node scripts/check-projects.mjs ${escapeHtml(state.project.id)}</code> in the Dogfood folder to check the file.</p>`;
 }
 
 function scanAllLabel() {

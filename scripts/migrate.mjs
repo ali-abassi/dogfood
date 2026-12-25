@@ -1,10 +1,10 @@
 // Upgrades projects to the current manifest version, one version at a time. Retired verdicts stay
 // on record under retiredChecks; they no longer count. Usage: npm run migrate
-import { readdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { projectsDir } from '../lib/paths.mjs';
 import { manifestVersion } from '../lib/schema.mjs';
-import { manifestIntegrity, readProject, writeProject } from '../lib/store.mjs';
+import { manifestIntegrity, projectIds, readProject, writeProject } from '../lib/store.mjs';
 
 const untested = { status: 'untested', note: '' };
 const today = new Date().toISOString().slice(0, 10);
@@ -58,7 +58,7 @@ const plainQuestions = {
 
 function toVersion6(page) {
   for (const row of Object.values(page.audit).flat()) {
-    const [before, after] = plainQuestions[row.id] ?? [];
+    const [before, after] = Object.hasOwn(plainQuestions, row.id) ? plainQuestions[row.id] : [];
     if (row.question === before) row.question = after;
   }
 }
@@ -84,4 +84,4 @@ function migrate(id) {
   return `${id}: migrated ${project.pages.length} pages from version ${from} to ${manifestVersion}`;
 }
 
-for (const name of readdirSync(projectsDir).filter(item => item.endsWith('.json'))) console.log(migrate(name.slice(0, -5)));
+for (const id of projectIds()) console.log(migrate(id));
