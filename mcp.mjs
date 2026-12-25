@@ -497,7 +497,7 @@ const definitions = [
       device: { type: 'string', enum: devices, description: 'Which screenshot this is: desktop or mobile.' },
       file: { type: 'string', description: 'Absolute PNG path. For rendered evidence provide all rendered fields (file, sourceUrl, viewport, actor, tier, fullPage), or provide blockedReason instead.' },
       sourceUrl: { type: 'string', description: 'HTTP(S) capture URL. For rendered evidence provide all rendered fields, or provide blockedReason instead.' },
-      viewport: { type: 'string', description: 'Capture viewport such as 1440 × 900. For rendered evidence provide all rendered fields, or provide blockedReason instead.' },
+      viewport: { type: 'string', description: 'Viewport the page was opened at, such as 1440 × 900, not the size of the image file. For rendered evidence provide all rendered fields, or provide blockedReason instead.' },
       actor: { type: 'string', description: 'Person or agent who captured the page. For rendered evidence provide all rendered fields, or provide blockedReason instead.' },
       tier: { type: 'string', enum: [...captureTiers], description: 'Evidence provenance tier. For rendered evidence provide all rendered fields, or provide blockedReason instead.' },
       fullPage: { type: 'boolean', description: 'Whether the screenshot covers the full page. For rendered evidence provide all rendered fields, or provide blockedReason instead.' },
