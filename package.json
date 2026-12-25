@@ -13,7 +13,7 @@
     "demo": "node scripts/demo.mjs",
     "check": "for f in server.mjs mcp.mjs bin/*.mjs lib/*.mjs public/js/*.mjs public/js/views/*.mjs; do node --check $f || exit 1; done && DOGFOOD_DATA=demo node scripts/check-projects.mjs",
     "test": "node --test scripts/*.test.mjs",
-    "test:acceptance": "for f in tests/acceptance/*.mjs; do echo \"$f\"; node \"$f\" || exit 1; done",
+    "test:acceptance": "node tests/run-acceptance.mjs",
     "lint": "npx --yes eslint@10 .",
     "report": "node scripts/report.mjs",
     "gate": "node scripts/gate.mjs",

@@ -73,7 +73,7 @@ page or feature, then save it for later or explicitly **Create & start**. Discov
 requests use the same durable conversations with distinct authority from implementation.
 
 The board starts agents through `pal`, which is not publicly available yet, and the native agent's existing sign-in.
-Without it, save the request and give it to your own agent with `dogfood board show CARD --project PROJECT`.
+Without it, save the request; it shows the command that hands it to your own agent.
 Run `dogfood doctor --project YOUR_PROJECT --require-agents` to check local tooling and the running
 dispatcher. The native context includes the stable project ID, linked outcome/scope/checks and
 browser contract. Set the server's `DOGFOOD_BROWSER_SESSION` and `DOGFOOD_BROWSER_PROFILE` to the
@@ -230,7 +230,7 @@ A page is done only when its validated full-page computer and phone screenshots 
 
 - `npm test` runs the unit tests; `npm run check` validates syntax and the demo manifest; `npm run lint` keeps every function at cyclomatic complexity 5 or less.
 - `npm run test:acceptance` runs the end-to-end suites in `tests/acceptance/`. All but the MCP suite drive a real headless browser, so they need agent-browser. Set `DOGFOOD_RECORD_DIR` to keep a video of the report-card suite, which walks through the whole app the way a person would. CI keeps that video and every suite's result with each run, so anyone can see the checks happen.
-- CI runs the unit tests, the checks, lint, and every acceptance suite (in headless Chrome) on every push.
+- CI runs the unit tests, the checks, lint, and every acceptance suite (in headless Chrome) on every push. The suites run in four groups side by side; `npm run test:acceptance -- <group>` runs one of them (`tests/run-acceptance.mjs`).
 
 ## License
 

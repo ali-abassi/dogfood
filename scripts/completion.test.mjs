@@ -66,13 +66,15 @@ function scan(mobileFacts = facts()) {
 
 const unmet = progress => progress.requirements.filter(item => !item.met).map(item => item.id);
 
-test('a small page is accepted when its screenshot is as wide as the viewport, and refused when the pixel ratio is wrong', () => {
+test('a small page is accepted when its screenshot is as wide as the viewport; a wrong pixel ratio or an empty page is refused', () => {
   store.createProject({ id: 'small', name: 'Small', url: 'https://example.com' });
   store.registerPage('small', { id: 'home', name: 'Home', group: 'Public', route: '/' });
   const file = screenshot('small.png', 20);
   const small = viewport => ({ ...scan(), desktop: { file, viewport, facts: facts() } });
   assert.throws(() => store.recordScan('small', 'home', small('20 × 10')), /fills only the top-left/, 'twice the viewport: wrong pixel ratio');
   assert.throws(() => store.recordScan('small', 'home', small('about 40')), /fills only the top-left/, 'no width to compare with');
+  const nothing = { ...scan(), desktop: { file: screenshot('nothing.png', 0), viewport: '40 × 20', facts: facts() } };
+  assert.throws(() => store.recordScan('small', 'home', nothing), /blank: the page drew nothing/);
   store.recordScan('small', 'home', small('40 × 20'));
   assert.equal(store.readProject('small').pages[0].captures.desktop.state, 'rendered');
   const checker = execFileSync(process.execPath, ['scripts/check-projects.mjs'], { cwd: new URL('..', import.meta.url), env: { ...process.env, DOGFOOD_DATA: data }, encoding: 'utf8' });

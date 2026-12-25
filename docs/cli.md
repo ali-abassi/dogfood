@@ -4,6 +4,9 @@ Install the executable once from the main checkout with `npm link`. `dogfood --h
 commands; `dogfood skill` prints the skill path and current instructions for your coding agent.
 An existing global symlink follows the main checkout as it updates.
 
+Exit codes: 0 means the command did what it says, 1 means it ran and the answer is no (a check or test failed, a page
+could not be scanned, a gate is not met), 2 means it could not run; the reason is on stderr.
+
 ## Check the installation
 
 ```sh
