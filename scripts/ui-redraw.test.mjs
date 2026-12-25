@@ -1,7 +1,7 @@
 // The app draws itself again whenever a check, an agent or a timer reports something. None of that may disturb the person.
 // Each case runs the real screens against a real server, types, lets a redraw land, and types on.
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -95,6 +95,15 @@ test('an open form follows the data around the typing: a question that is gone l
   const saved = app.state.project.pages.find(page => page.id === 'account').features;
   assert.equal(saved.find(feature => feature.id === team.id).note, 'The third name has no photo on a phone.');
   assert.equal(saved.find(feature => feature.id === story.id).note, 'Opened the story from the header.');
+});
+
+test('every form says where its text lives: data-keep on the page, or remembered by the app', () => {
+  const remembered = ['competitor-form', 'add-project-form'];
+  const views = join(repo, 'public/js/views');
+  const all = readdirSync(views).flatMap(file => [...readFileSync(join(views, file), 'utf8').matchAll(/<form id="([\w-]+)"[^>]*/g)]);
+  const unmarked = all.filter(([tag, id]) => !/ data-(keep|dirty)/.test(tag) && !remembered.includes(id)).map(([, id]) => id);
+  assert.ok(all.length >= 16);
+  assert.deepEqual(unmarked, []);
 });
 
 async function canvas() {
