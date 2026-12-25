@@ -1,7 +1,7 @@
 // Apply and Save against real repositories set up the way people have them: their own Git settings, name, worktrees and habits.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -12,7 +12,7 @@ Object.assign(process.env, { DOGFOOD_DATA: data, GIT_CONFIG_GLOBAL: gitConfig, G
 const { initProject } = await import('../lib/project-init.mjs');
 const { inspectAgentChanges } = await import('../lib/agent-changes.mjs');
 const { validateSessionCheckout } = await import('../lib/agent-session.mjs');
-const { integrateAgentCard, saveAgentCardSource } = await import('../lib/agent-board.mjs');
+const { integrateAgentCard, saveAgentCardSource, startAgentBoardDispatcher } = await import('../lib/agent-board.mjs');
 after(() => rmSync(data, { recursive: true, force: true }));
 
 let count = 0;
@@ -133,4 +133,30 @@ test('work of the person that Git was told to overlook is refused with a reason 
   const { fingerprint } = inspectAgentChanges(value.id, value.card);
   assert.throws(() => integrateAgentCard(value.id, 'card-1', { fingerprint }), error => error.status === 409 && /app\.txt/.test(error.message));
   assert.equal(readFileSync(join(value.source, 'app.txt'), 'utf8'), 'my own local value\n');
+});
+
+function indexLock(directory) { return `${git(directory, 'rev-parse', '--path-format=absolute', '--git-path', 'index').trim()}.lock`; }
+test('index locks left by a server that was killed during a save are cleared, those of a running Git command are kept', () => {
+  const value = request(); write(value.checkout, { 'app.txt': 'after\n' }); apply(value);
+  const ended = spawnSync(process.execPath, ['-e', '']).pid;
+  for (const directory of [value.source, value.checkout]) writeFileSync(indexLock(directory), `dogfood ${ended}\n`);
+  startAgentBoardDispatcher()();
+  git(value.source, 'add', 'app.txt');
+  for (const directory of [value.source, value.checkout]) writeFileSync(indexLock(directory), `dogfood ${ended}\n`);
+  assert.equal(save(value).continuationReady, true);
+  assert.equal(existsSync(indexLock(value.source)), false);
+});
+
+test('Ctrl-C in the middle of a save finishes it, records it and leaves no lock behind', () => {
+  const value = request(); write(value.checkout, { 'app.txt': 'after\n' }); apply(value);
+  // A git that presses Ctrl-C for the person right after the commit has become the branch head.
+  const bin = join(data, 'bin'), real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\n'${real}' "$@"\ncode=$?\ncase "$*" in *update-ref*) kill -INT $PPID;; esac\nexit $code\n`); chmodSync(join(bin, 'git'), 0o755);
+  const program = `const { saveAgentCardSource } = await import(${JSON.stringify(new URL('../lib/agent-board.mjs', import.meta.url).href)});saveAgentCardSource(${JSON.stringify(value.id)}, 'card-1', { integrationId: ${JSON.stringify(value.card.integration.id)} });setInterval(() => {}, 1000);`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', program], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  assert.equal(run.signal, 'SIGINT', run.stderr);
+  const [card] = JSON.parse(readFileSync(join(data, 'agent-board', `${value.id}.json`), 'utf8')).cards;
+  assert.equal(card.integration.sourceSaved, true); assert.equal(card.integration.savedRevision, git(value.source, 'rev-parse', 'HEAD').trim());
+  assert.equal(existsSync(indexLock(value.source)), false); assert.equal(existsSync(indexLock(value.checkout)), false);
 });
