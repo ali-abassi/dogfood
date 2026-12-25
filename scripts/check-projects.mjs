@@ -1,6 +1,6 @@
 import { checkedProfile, iosSourceUrl, platform, platformPage } from '../lib/project-platform.mjs';
 import { checkedHash } from '../lib/native-evidence.mjs';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { captureProblem, decodePng, readCapture } from '../lib/capture.mjs';
 import { dataDir, projectsDir, root } from '../lib/paths.mjs';
@@ -107,9 +107,11 @@ function showsPage(evidence, page) {
 }
 
 // The file dogfood gives a page's screenshot: its name, "-mobile" for a phone, and a number when another page has that name.
+// Only names with "-mobile" can clash, so blog-2.png is always the page blog-2.
 function namedAfterPage(evidence, page, project) {
   const name = `captures/${project.id}/${page.id}`;
-  return evidence.startsWith(name) && /^(-mobile)?(-\d+)?\.png$/.test(evidence.slice(name.length));
+  const rest = page.id.includes('-mobile') ? /^(-mobile)?(-\d+)?\.png$/ : /^(-mobile(-\d+)?)?\.png$/;
+  return evidence.startsWith(name) && rest.test(evidence.slice(name.length));
 }
 
 // A bug keeps the screenshot it was filed with, also while its page's own screenshot is blocked.
@@ -285,6 +287,12 @@ const selected = process.argv.slice(2);
 const names = selected.length ? selected.map(selectedManifest) : readProjects().map(({ id }) => `${id}.json`);
 if (!names.length) fail('No project manifests found');
 names.forEach(checkProject);
+if (!selected.length) warnAboutSkippedFiles();
+
+function warnAboutSkippedFiles() {
+  const skipped = readdirSync(projectsDir).filter(name => name.endsWith('.json') && !names.includes(name));
+  for (const name of skipped) console.warn(`warning: ${name} was not checked: a project's file must have the name of the project ID inside it.`);
+}
 
 function checkNativeContext(context, label) {
   assertRules(label, [

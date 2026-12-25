@@ -2,7 +2,6 @@ import { platformTools } from './lib/platform-contract.mjs';
 import { configureProject, recordNativeCheck } from './lib/store.mjs';
 import { portfolioTools } from './lib/portfolio.mjs';
 import './lib/env.mjs';
-import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readinessTools } from './lib/readiness-tools.mjs';
@@ -46,8 +45,11 @@ function competitorView(competitor) {
   return { id, name, url, scannedAt: scan?.scannedAt ?? null, summary, pages: (scan?.pages ?? []).map(competitorPageView) };
 }
 
-const supportedVersions = new Set(['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']);
+const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const agentPattern = /^[A-Za-z0-9-]{1,40}$/;
+// Set for the worker that runs one call. The checks and agents that call starts must not inherit it.
+const isWorker = process.env.DOGFOOD_MCP_DIRECT === '1';
+delete process.env.DOGFOOD_MCP_DIRECT;
 const packageInfo = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const verdictValues = [...verdicts];
 const verdictSchema = {
@@ -164,8 +166,14 @@ function nextPages({ project }) {
   return projectView(readProject(project)).pages.filter(page => !page.progress.complete).map(page => pageOutcome(page));
 }
 
+// A stored relative checkout starts at Dogfood's folder; the one an agent sends starts at the agent's.
+function fromAgentFolder(input) {
+  const checkout = typeof input?.checkout === 'string' && input.checkout.trim();
+  return checkout ? { ...input, checkout: resolve(checkout) } : input;
+}
+
 function createDogfoodProject(input) {
-  const project = createProject(input);
+  const project = createProject(fromAgentFolder(input));
   return { project: project.id, name: project.name, pageCount: project.pages.length };
 }
 
@@ -579,7 +587,7 @@ const definitions = [
 
 definitions.push(...platformTools.map(tool => ({ ...tool, run: runPlatformTool(tool.name) })));
 function runPlatformTool(name) {
-  if (name === 'dogfood_configure_project') return ({ project, by, ...input }) => configureProject(project, input, byAgent(by));
+  if (name === 'dogfood_configure_project') return ({ project, by, source, ...input }) => configureProject(project, { ...input, source: fromAgentFolder(source) }, byAgent(by));
   return ({ project, page, ...input }) => recordNativeCheck(project, page, input);
 }
 definitions.push(...workflowTools);
@@ -600,7 +608,7 @@ function rpcError(id, code, message) {
 
 function initialize({ protocolVersion }) {
   return {
-    protocolVersion: supportedVersions.has(protocolVersion) ? protocolVersion : '2024-11-05',
+    protocolVersion: supportedVersions.includes(protocolVersion) ? protocolVersion : supportedVersions[0],
     capabilities: { tools: { listChanged: true } },
     serverInfo: { name: 'dogfood', version: packageInfo.version },
   };
@@ -620,8 +628,8 @@ async function runTool(tool, args) {
   return tool.run(args);
 }
 
-async function callTool(request) {
-  return process.env.DOGFOOD_MCP_DIRECT === '1' ? directToolCall(request) : freshResponse(request);
+async function callTool(request, signal) {
+  return isWorker ? directToolCall(request) : freshResponse(request, signal);
 }
 
 async function directToolCall(request) {
@@ -644,17 +652,16 @@ function pingResponse(request) {
 }
 
 function listToolsResponse(request) {
-  if (process.env.DOGFOOD_MCP_DIRECT !== '1') return freshResponse(request);
+  if (!isWorker) return freshResponse(request);
   return { jsonrpc: '2.0', id: request.id, result: { tools: toolList } };
 }
 
-async function freshResponse(request) {
-  try { return await freshToolRequest(request); }
+async function freshResponse(request, signal) {
+  try { return await freshToolRequest(request, signal); }
   catch (error) { return rpcError(request.id, -32603, errorMessage(error)); }
 }
 
 const methods = new Map([
-  ['tools/call', callTool],
   ['initialize', initializeResponse],
   ['ping', pingResponse],
   ['tools/list', listToolsResponse],
@@ -684,6 +691,21 @@ function invalidRequest(request) {
 
 function observeNotification(request) {
   if (request.method === 'notifications/initialized') clientReady = true;
+  if (request.method === 'notifications/cancelled') openCalls.get(request.params?.requestId)?.abort();
+}
+
+// Tool calls run one at a time, in the order they came. Everything else is answered at once, so a client can ping or cancel
+// while a long check runs. A cancelled call gets no answer.
+const openCalls = new Map();
+let lastCall = Promise.resolve();
+function queueCall(request) {
+  const cancel = new AbortController();
+  openCalls.set(request.id, cancel);
+  lastCall = lastCall.then(async () => {
+    const response = cancel.signal.aborted ? null : await callTool(request, cancel.signal);
+    openCalls.delete(request.id);
+    if (!cancel.signal.aborted) writeMessage(response);
+  });
 }
 
 async function processLine(line) {
@@ -694,15 +716,31 @@ async function processLine(line) {
   if (invalidRequest(request)) return writeMessage(rpcError(null, -32600, 'Invalid request'));
   observeNotification(request);
   if (!Object.hasOwn(request, 'id')) return;
+  return answer(request);
+}
+
+async function answer(request) {
+  if (request.method === 'tools/call') return queueCall(request);
   writeMessage(await responseFor(request));
 }
 
+// A message ends at a newline and nowhere else. readline also splits at U+2028 and U+2029, which a text may hold.
+async function* messageLines(input) {
+  let rest = '';
+  for await (const chunk of input.setEncoding('utf8')) {
+    const lines = chunk.split('\n');
+    lines[0] = rest + lines[0];
+    rest = lines.pop();
+    yield* lines;
+  }
+  yield rest;
+}
+
 async function main() {
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  const stopWatching = process.env.DOGFOOD_MCP_DIRECT === '1' ? () => {} : watchToolList(toolList, () => {
+  const stopWatching = isWorker ? () => {} : watchToolList(toolList, () => {
     if (clientReady) writeMessage({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
   });
-  try { for await (const line of input) await processLine(line); }
+  try { for await (const line of messageLines(process.stdin)) processLine(line); }
   finally { stopWatching(); }
 }
 

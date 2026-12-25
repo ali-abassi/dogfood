@@ -62,15 +62,16 @@ test('the project checker refuses a pass that still waits for the live site', ()
 
 test('a bug may only show a picture of its own page', () => {
   project('pictures'); project('neighbour'); shot('neighbour', 'home');
-  for (const id of ['cart', 'home-mobile']) store.registerPage('pictures', { id, name: id, group: 'Pages', route: `/${id}`, features: [] });
+  for (const id of ['cart', 'home-mobile', 'home-2']) store.registerPage('pictures', { id, name: id, group: 'Pages', route: `/${id}`, features: [] });
   shot('pictures', 'home'); shot('pictures', 'cart'); shot('pictures', 'home-mobile'); report('pictures', 'The header overlaps the menu');
   const verdict = evidence => { edited('pictures', page => { page.findings[0].evidence = evidence; }); return run('check-projects.mjs', 'pictures').stderr; };
   assert.equal(verdict('captures/pictures/home.png'), '');
   assert.match(verdict('captures/pictures/nothing.png'), /finding evidence file missing/);
   const others = ['captures/pictures/cart.png', 'captures/pictures/home-mobile.png', 'captures/neighbour/home.png', 'projects/pictures.json', 'captures', '../../../../../../../../etc/hosts'];
   for (const evidence of others) assert.match(verdict(evidence), /finding evidence belongs to another page/, evidence);
+  copyFileSync(manifest('../captures/pictures/cart.png'), manifest('../captures/pictures/home-2.png'));
   block('pictures', 'cart');
-  assert.match(verdict('captures/pictures/cart.png'), /finding evidence belongs to another page/, 'also while the other page is blocked');
+  for (const other of ['cart', 'home-2']) assert.match(verdict(`captures/pictures/${other}.png`), /finding evidence belongs to another page/, `also while the page ${other} has no picture`);
   rmSync(manifest('pictures.json'));
 });
 
@@ -89,7 +90,9 @@ test('a copy of a project file is left alone, whatever its name, and never repla
   assert.equal(store.readProject('shop').pages[0].findings[0].title, 'A bug filed after the backup');
   assert.equal(readFileSync(manifest('shop-backup.json'), 'utf8'), backup);
   assert.throws(() => store.readProject('shop-backup'), /shop-backup\.json holds project shop/);
-  assert.equal(run('check-projects.mjs').stdout.match(/^shop: /gm)?.length, 1);
+  const checked = run('check-projects.mjs');
+  assert.equal(checked.stdout.match(/^shop: /gm)?.length, 1);
+  assert.deepEqual(checked.stderr.match(/^warning: .*? was not checked/gm), ['warning: shop copy.json was not checked', 'warning: shop-backup.json was not checked']);
 });
 
 test('the command in the outside-edit notice checks the file on screen, from any folder', () => {
