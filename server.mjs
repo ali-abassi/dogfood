@@ -55,15 +55,23 @@ function send(response, status, body, type = 'application/json; charset=utf-8') 
 }
 
 async function requestJson(request, maximum = 100_000) {
+  // Known up front for every browser and fetch request: stopping in the middle of the body would reset the connection instead.
+  if (Number(request.headers['content-length']) > maximum) throw validationError('Request is too large.');
   const chunks = []; let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
     if (length > maximum) throw validationError('Request is too large.');
     chunks.push(chunk);
   }
-  const body = Buffer.concat(chunks).toString('utf8');
-  try { return JSON.parse(body); }
+  return jsonObject(Buffer.concat(chunks).toString('utf8'));
+}
+
+function jsonObject(text) {
+  let value;
+  try { value = JSON.parse(text); }
   catch { throw validationError('Request body is not valid JSON.'); }
+  if (value === null || typeof value !== 'object') throw validationError('Request body must be a JSON object.');
+  return value;
 }
 
 async function startTests(projectId, pageId) {
@@ -239,10 +247,13 @@ function sendApi(response, api) {
   return send(response, api.status, api.body, api.type);
 }
 
+// A request line such as "GET //" is no valid address, so it matches nothing here.
+function requestPath(request) { return URL.parse(request.url, 'http://localhost')?.pathname ?? ''; }
+
 async function handleRequest(request, response) {
   const rejection = rejectedRequest(request);
   if (rejection) return send(response, 403, { error: rejection });
-  const pathname = new URL(request.url, 'http://localhost').pathname;
+  const pathname = requestPath(request);
   const api = await apiResponse(request, pathname);
   if (api) return sendApi(response, api);
   const asset = request.method === 'GET' && staticFile(pathname);
@@ -250,9 +261,11 @@ async function handleRequest(request, response) {
   return send(response, 404, { error: 'Not found' });
 }
 
+// A failed command also has a `status`, its exit code; Node refuses to send 1 and browsers wait for more after 128.
+function isErrorStatus(status) { return Number.isInteger(status) && status >= 400 && status <= 599; }
 function errorResponse(error) {
   if (error.code === 'ENOENT') return [404, 'Not found'];
-  if (error.status) return [error.status, error.message];
+  if (isErrorStatus(error.status)) return [error.status, error.message];
   console.error(error);
   return [500, 'dogfood could not complete the request.'];
 }
@@ -260,7 +273,9 @@ function errorResponse(error) {
 function handle(request, response) {
   handleRequest(request, response).catch(error => {
     const [status, message] = errorResponse(error);
-    send(response, status, { error: message });
+    // An error thrown here would end the server, and headers can only be sent once.
+    if (response.headersSent) response.destroy();
+    else send(response, status, { error: message });
   });
 }
 
