@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { repo, startServer } from '../tests/harness.mjs';
-import { click, find, openApp, type, until } from '../tests/small-page.mjs';
+import { click, find, hurryTimers, openApp, type, until } from '../tests/small-page.mjs';
 
 let server, app;
 const contextReads = [];
@@ -14,7 +14,7 @@ before(async () => {
   const data = mkdtempSync(join(tmpdir(), 'dogfood-ui-leaving-'));
   cpSync(join(repo, 'demo'), data, { recursive: true });
   server = await startServer(data);
-  app = await openApp(server.url, '/?project=tidepool&view=overview', { hurry: 100 });
+  app = await openApp(server.url, '/?project=tidepool&view=overview');
   const read = globalThis.fetch;
   globalThis.fetch = (to, options) => { if (String(to).endsWith('/context')) contextReads.push(to); return read(to, options); };
 });
@@ -58,6 +58,7 @@ test('opening another form asks before it replaces one with text in it', async (
 });
 
 test('What needs you next keeps reading while the Overview is open', async () => {
+  hurryTimers(100);
   app.state.addingThing = false;
   await app.loadProject('tidepool', { view: 'overview' });
   const before = contextReads.length;
