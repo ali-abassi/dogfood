@@ -9,7 +9,7 @@ all eight checks, including preserved history, direct links and ordinary-entry b
 
 Optional intent.md is visible under Vision and included in native task snapshots. Source references
 stay readable without dead local web links; Vision and intent headings use separate anchor IDs.
-34 targeted docs/context tests pass, and actual current Learn Quran documents were inspected in the
+34 targeted docs/context tests pass, and the actual current documents of one native project were inspected in the
 rendered Vision/Working intent view at 1280 and 390 pixels without horizontal overflow or duplicate IDs.
 Final phone review caught the Working intent jump landing under the 52px toolbar. It now uses the
 existing document anchor offset: the heading lands at 98px on a 390px phone, fully visible.
@@ -34,7 +34,7 @@ recovers the summary/checks while preserving agent-reported provenance and expli
 
 Evidence: syntax and lint pass; 320 native tests and 271 checks across all 20 acceptance suites
 pass locally. The new draft/cancellation browser suite covers eight grouped flows. Fresh actual
-Learn Quran Simulator evidence matches all 204 files of its retained source-built artifact.
+One native project's Simulator evidence matches all 204 files of its retained source-built artifact.
 Final revision, current screen verdicts, native conversations and release receipts are recorded
 in data/reviews/final-readiness-20261104; those local evidence files are deliberately untracked.
 The release target remains the local app on port 4322; this does not certify downstream apps or
@@ -121,11 +121,11 @@ Hosted CI confirmed the report first-fold fix, then exposed a search race: Overv
 
 Implemented a current-project dashboard and grouped project picker, preserving historical projects and evidence. Added explicit web/iOS/CLI profiles, native screen import with source/build/device/PNG provenance, real one-device reports and pins, platform-aware QA briefs and clear unknown-build gaps. Default responsive-web acceptance and existing v6 AI review hashes remain compatible; legacy companion web pages remain readable outside native scope.
 
-The five selected products are registered locally with current scope, core features and evidence: Learn Quran, Scarlet, AI Money Team, AI Social Team and Blog Dawg. Native QA produced27frames and19representative screen receipts. Learn Quran has a source-matched build and observed guest/bookmark/lesson/offline-citation flows; Pro onboarding/documentation need work. Scarlet compiles but its retained installed source is unknown; the provided unlock attempt was rejected, so protected flows remain blocked. Money and Social use isolated local data; provider keys/publishing are disabled. Money exposes stale Scanner data and an inactive alert watcher. Blog Dawg’s original publication fixture passes normal build,124SEOchecks and97HTTPchecks; its strict content warnings/public delivery remain separate gaps. Preferred CLI alias restored.
+Five of the owner's projects are registered locally with current scope, core features and evidence. Their results stay in git-ignored `data/`.
 
 Public README now leads with scope → agent work → review → evidence, a rendered conceptual workflow SVG and tested zero-key fresh-clone demo. Added a native-app guide and exact CLI/MCP setup. GitHub About/topics refreshed.Unit tests, syntax/demo checks and complexity lint pass; independent Opus review passes. Eight platform/portfolio browser checks pass, including unknown/stale native refusal, mobile pins and desktop-only web coverage. Final source-bound rendered review, current web scan receipts and local deployment are recorded under git-ignored `data/reviews/portfolio-onboarding-20261103/`; no untested live service is certified.
 
-Release verification: all19controlledbrowser suites passed. A subsequent scoped session-lifecycle correction has five mock regressions, including failure/shutdown preservation; a direct real Social Team scan without the browser adapter passes and leaves the designated existing session open on Dashboard. Final scanner browser regression, source-bound self-QA and deployment receipts are retained with this release.
+Release verification: all19controlledbrowser suites passed. A subsequent scoped session-lifecycle correction has five mock regressions, including failure/shutdown preservation; a direct real project scan without the browser adapter passes and leaves the designated existing session open on Dashboard. Final scanner browser regression, source-bound self-QA and deployment receipts are retained with this release.
 
 ## 2026-11-03 — final clarity and agent-board polish
 
@@ -145,7 +145,7 @@ source save→independent command checks→acceptance, plus no-change delivery, 
 source/ownership guards, retry/feedback, drafts/search, mobile layout, and QA-request deduplication.
 All three independent review findings were fixed and independently rechecked. The provider lifecycle is tested
 with a controlled PAL fixture; this does not prove every user's authentication, quota or provider.
-This work makes missing coverage actionable; it does not complete AI Money Team's outstanding audit.
+This work makes missing coverage actionable; it does not complete any project's outstanding audit.
 
 ## 2026-11-04 — Agent board clarity
 
