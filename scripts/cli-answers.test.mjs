@@ -104,3 +104,17 @@ test('Ctrl-C on a verification stops its check too and records nothing', async (
   await until(() => { try { process.kill(check, 0); return false; } catch { return true; } }, 'the check stops');
   assert.equal(dogfood(['context']).answer.claimed.find(task => task.id === 'slow').receipt, null);
 });
+
+test('the handoff asks Git about the source once', () => {
+  const git = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  const programs = join(directory, 'counted'), log = join(directory, 'git.log');
+  mkdirSync(programs);
+  writeFileSync(join(programs, 'git'), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${git}' "$@"\n`, { mode: 0o700 });
+  const usual = env.PATH;
+  env.PATH = `${programs}:${usual}`;
+  const { answer } = dogfood(['context', '--project', 'shop']);
+  env.PATH = usual;
+  assert.ok(answer.project.checkoutFingerprint);
+  const calls = readFileSync(log, 'utf8').trim().split('\n');
+  assert.equal(calls.length, 3, calls.join('\n'));
+});
