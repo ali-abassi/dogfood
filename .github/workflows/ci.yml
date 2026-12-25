@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --global agent-browser@0.38.1
+      - run: npm install --global agent-browser@0.45.1
       - run: agent-browser install --with-deps
       - name: Install ffmpeg (records the report-card suite)
         run: sudo apt-get update && sudo apt-get install --yes ffmpeg

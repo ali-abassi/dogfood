@@ -891,6 +891,8 @@ textarea::placeholder, input::placeholder { color: var(--tertiary); }
 
 /* Guided work uses the same quiet surfaces as the existing project report. */
 .project-current-work { margin-bottom: 24px; padding: 24px; }
+/* Hold the loaded height, so the page list below does not jump. */
+.project-current-work:has(> [role="status"]) { min-height: 270px; }
 .project-current-work h2 { margin: 4px 0 8px; font-size: 22px; }
 .project-current-work > p { max-width: 76ch; }
 .eyebrow { margin: 0; color: var(--secondary); font-size: 12px; font-weight: 600; }
@@ -942,6 +944,7 @@ textarea::placeholder, input::placeholder { color: var(--tertiary); }
 .pinned-capture .annotation-canvas { max-width: 600px; margin-top: 12px; border: 1px solid var(--separator); }
 @media (max-width: 760px) {
   .project-current-work { padding: 20px; }
+  .project-current-work:has(> [role="status"]) { min-height: 340px; }
   .product-map-columns { grid-template-columns: 1fr; gap: 16px; }
   .product-map-page { padding: 18px; }
   .discovery-rounds { display: grid; grid-template-columns: 1fr; }

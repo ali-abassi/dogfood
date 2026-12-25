@@ -20,7 +20,7 @@ const args = process.argv.slice(2), home = process.env.FAKE_PAL_HOME, cmd = args
 const option = key => args[args.indexOf(key) + 1];
 const name = cmd === 'start' ? option('-n') : args[1], file = path.join(home, name + '.json');
 const record = value => { fs.appendFileSync(path.join(home, 'calls.jsonl'), JSON.stringify(value) + '\\n'); };
-const save = value => fs.writeFileSync(file, JSON.stringify(value));
+const save = value => { fs.writeFileSync(file + '.new', JSON.stringify(value)); fs.renameSync(file + '.new', file); };
 if (cmd === 'start') {
   if (fs.existsSync(path.join(home, 'fail-start'))) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150); console.error('Sign in to the selected agent before starting.'); process.exit(1); }
   if (fs.existsSync(file)) { console.error('session already exists'); process.exit(1); }
@@ -32,8 +32,10 @@ if (cmd === 'start') {
   const meta = JSON.parse(fs.readFileSync(file,'utf8'));
   if (cmd === 'say') {
     if (meta.status === 'running') { console.error('already running'); process.exit(1); }
-    const prompt = fs.readFileSync(option('--file'), 'utf8'); record({cmd,name,prompt,projectId:process.env.DOGFOOD_PROJECT,requestId:process.env.DOGFOOD_REQUEST_ID});
+    const prompt = fs.readFileSync(option('--file'), 'utf8');
     meta.turns.push({n:meta.turns.length+1,status:'running'}); meta.status='running'; save(meta);
+    // Tests act as soon as they see this record, so the state must already be saved.
+    record({cmd,name,prompt,projectId:process.env.DOGFOOD_PROJECT,requestId:process.env.DOGFOOD_REQUEST_ID});
     console.log(JSON.stringify({session:name,turn:meta.turns.length,status:'running'}));
   } else if (cmd === 'status') { if (fs.existsSync(path.join(home, 'status-stale'))) meta.turns = meta.turns.slice(0, -1); if (fs.existsSync(path.join(home, 'status-source'))) meta.cwd = path.join(home, '..', 'checkout'); console.log(JSON.stringify(meta)); }
   else if (cmd === 'read') { if (fs.existsSync(path.join(home, 'fail-read'))) { console.error('Temporary result read failure'); process.exit(1); } console.log(JSON.stringify({session:name,status:meta.status,turn:meta.turns.at(-1),reply:meta.reply || ''})); }
