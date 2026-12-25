@@ -178,8 +178,9 @@ function pageAction(button) {
   else draft().pages.push({ id: `page-${Date.now().toString(36)}`, name: '', route: '/', features: [] });
   render();
 }
+export function discardDiscovery() { Object.assign(local(), { draft: null, dirty: false, error: '', newQuestions: '' }); }
 async function reloadAnswers() {
-  Object.assign(local(), { draft: null, dirty: false, error: '', newQuestions: '' });
+  discardDiscovery();
   await fetchReadiness(state.project.id);
 }
 function localAction(button) {

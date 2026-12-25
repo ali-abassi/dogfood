@@ -1,8 +1,8 @@
 import { registerHelpEvents } from './views/help.mjs';
 import { registerPortfolioEvents } from './views/portfolio.mjs';
-import { registerDiscoveryEvents } from './views/discovery.mjs';
+import { discardDiscovery, registerDiscoveryEvents } from './views/discovery.mjs';
 import { registerProductMapEvents } from './views/product-map.mjs';
-import { registerAnnotationEvents } from './views/annotations.mjs';
+import { discardPin, registerAnnotationEvents } from './views/annotations.mjs';
 import { submitNewProject } from './views/new-project.mjs';
 import { registerProjectWorkEvents } from './views/project-work.mjs';
 import { readJson } from './api.mjs';
@@ -24,7 +24,7 @@ import { runQa } from './views/tests.mjs';
 import { addSuggestedFeatures, runVisualReview, updateSuggestedButton } from './views/visual.mjs';
 import { acceptMeasured } from './views/measured.mjs';
 import { addThing } from './views/works.mjs';
-import { closeBoardEditors, discardBoardDrafts, hasBoardDrafts, registerBoardEvents, reviewBoardDraft } from './views/board.mjs';
+import { boardDraftsStored, closeBoardEditors, discardBoardDrafts, hasBoardDrafts, registerBoardEvents, reviewBoardDraft } from './views/board.mjs';
 
 async function scanActivePage() {
   const page = activePage();
@@ -94,8 +94,9 @@ function selectFilter(filter) {
   render();
 }
 
+// Opening the menu leaves nothing behind on the board, so a request being written there stays open.
 function openPages() {
-  if (blockOpenFormNavigation()) return;
+  if (state.view !== 'board' && blockOpenFormNavigation()) return;
   state.browseOpen = true;
   render();
   document.querySelector('#page-search')?.focus();
@@ -122,9 +123,12 @@ function closeEditors() {
   Object.assign(state.workflow, { formOpen: false, editing: '', recovering: '', draft: null, formError: '' });
 }
 
+// A request saved on this device is safe, so only leaving the board asks about it.
+function boardDraftAtRisk() { return hasBoardDrafts() && (state.view === 'board' || !boardDraftsStored()); }
+
 // An unchanged editor closes quietly; one with changes asks to save or discard at the form itself.
 function blockOpenFormNavigation(continueNavigation) {
-  if (hasBoardDrafts()) { showBoardDraftPrompt(continueNavigation); return true; }
+  if (boardDraftAtRisk()) { showBoardDraftPrompt(continueNavigation); return true; }
   const form = document.querySelector(editorSelector);
   if (!form) return false;
   if (form.dataset.dirty !== 'true') {
@@ -140,12 +144,18 @@ function showBoardDraftPrompt(continueNavigation) {
   boardNavigation = continueNavigation;
   const host = document.querySelector('.page-workspace');
   if (!host || host.querySelector('#board-unsaved-prompt')) return;
-  host.insertAdjacentHTML('afterbegin', '<div id="board-unsaved-prompt" class="unsaved-prompt" role="alert"><span>You have unsent agent requests or replies.</span><button type="button" class="text-button" data-action="review-board-draft">Review draft</button><button type="button" class="text-button" data-action="keep-board-editing">Keep editing</button><button type="button" class="text-button" data-action="discard-board-drafts">Discard drafts</button></div>');
+  const leave = boardDraftsStored() ? '<button type="button" class="text-button" data-action="leave-board-draft">Leave, keep draft</button>' : '';
+  host.insertAdjacentHTML('afterbegin', `<div id="board-unsaved-prompt" class="unsaved-prompt" role="alert"><span>You have unsent agent requests or replies.</span>${leave}<button type="button" class="text-button" data-action="review-board-draft">Review draft</button><button type="button" class="text-button" data-action="keep-board-editing">Keep editing</button><button type="button" class="text-button" data-action="discard-board-drafts">Discard drafts</button></div>`);
   host.querySelector('#board-unsaved-prompt').scrollIntoView({ block: 'nearest' });
 }
 function keepBoardEditing() {
   boardNavigation = null;
   document.getElementById('board-unsaved-prompt')?.remove();
+}
+function leaveBoardDraft() {
+  const next = boardNavigation;
+  keepBoardEditing();
+  next?.();
 }
 async function discardBoardAndNavigate() {
   if (!await discardBoardDrafts()) return;
@@ -167,6 +177,9 @@ function showUnsavedPrompt(form) {
 
 function discardChanges() {
   closeEditors();
+  discardDiscovery();
+  discardPin();
+  state.newProjectDraft = null;
   document.querySelector('.unsaved-prompt')?.remove();
   state.message = 'Discarded your changes.';
   render();
@@ -177,7 +190,9 @@ function markDirty(target) {
 }
 
 function openAddProject() {
-  if (blockOpenFormNavigation()) return;
+  if (!blockOpenFormNavigation(showAddProject)) showAddProject();
+}
+function showAddProject() {
   state.view = 'add-project';
   state.browseOpen = false;
   state.onboarding = { ...idleOnboarding };
@@ -187,6 +202,7 @@ function openAddProject() {
 
 // Opens one inline editor, closing any other, and puts the cursor in its first field.
 function openEditor(flag, selector) {
+  if (promptIfChanged()) return;
   closeEditors();
   state[flag] = true;
   render();
@@ -271,6 +287,7 @@ const buttonActions = new Map([
   ['discard-changes', discardChanges],
   ['review-board-draft', openUnsentBoardDraft],
   ['keep-board-editing', keepBoardEditing],
+  ['leave-board-draft', leaveBoardDraft],
   ['discard-board-drafts', discardBoardAndNavigate],
   ['open-competitor', button => { Object.assign(state.competitors, { open: button.dataset.competitorId, removing: '', error: '' }); render(); window.scrollTo(0, 0); restoreFocus('#competitor-heading'); }],
   ['close-competitor', () => { const id = state.competitors.open; Object.assign(state.competitors, { open: '', removing: '', error: '' }); render(); restoreFocus(`[data-competitor-id="${id}"]`); }],
@@ -330,14 +347,16 @@ function handleProjectSelection(select) {
 }
 
 function handlePageSort(select) {
-  if (blockOpenFormNavigation()) { select.value = state.sort; return; }
-  state.sort = select.value;
-  render();
+  const sort = select.value;
+  if (blockOpenFormNavigation(() => sortPages(sort))) { select.value = state.sort; return; }
+  sortPages(sort);
 }
+function sortPages(sort) { state.sort = sort; render(); }
 
 function handlePageFilter(select) {
-  if (blockOpenFormNavigation()) { select.value = state.filter; return; }
-  selectFilter(select.value);
+  const filter = select.value;
+  if (blockOpenFormNavigation(() => selectFilter(filter))) { select.value = state.filter; return; }
+  selectFilter(filter);
 }
 
 const formHandlers = new Map([
@@ -369,7 +388,7 @@ function rememberProjectDraft(target) {
 }
 
 function handleBugButton(button) {
-  if (button.dataset.findingAction === 'cancel' && promptIfChanged()) return;
+  if (button.dataset.findingAction !== 'reopen' && promptIfChanged()) return;
   handleFindingButton(button);
 }
 

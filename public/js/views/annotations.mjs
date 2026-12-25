@@ -69,6 +69,8 @@ function begin() {
   const page = activePage(), device = state.screensDevice;
   local().draft = { device, x: 0.5, y: 0.5, captureSha256: page.captures[device].sha256, title: '', comment: '' }; render(); document.getElementById('annotation-title')?.focus();
 }
+export function discardPin() { local().draft = null; }
+function cancelPin() { discardPin(); render(); document.querySelector('[data-annotation-action="new"]').focus(); }
 function selectPosition(event) {
   const canvas = event.target.closest('[data-annotation-canvas]');
   if (!canvas || !local().draft || event.target.closest('button')) return;
@@ -76,8 +78,7 @@ function selectPosition(event) {
   const box = canvas.getBoundingClientRect(); Object.assign(local().draft, { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }); render();
 }
 function clickAction(button) {
-  if (button.dataset.annotationAction === 'new') begin();
-  if (button.dataset.annotationAction === 'cancel') { local().draft = null; render(); }
+  if (button.dataset.annotationAction) ({ new: begin, cancel: cancelPin })[button.dataset.annotationAction]();
   if (button.dataset.annotationSend) void send(button.dataset.annotationSend);
   if (button.dataset.annotationResolve) void resolve(button.dataset.annotationResolve);
 }

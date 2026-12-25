@@ -488,6 +488,7 @@ export function syncBoardState() {
   else schedulePoll(board());
 }
 
+export function boardDraftsStored() { return !draftStorageError(board()) && !draftStorageLoading(board()); }
 export function hasBoardDrafts() { return hasRequestDraft() || hasReplyDrafts(); }
 function hasReplyDrafts() { return Object.values(board().replies).some(text => Boolean(text.trim())) || hasImageDrafts(board()); }
 export function closeBoardEditors() { board().formOpen = false; board().formError = ''; }
