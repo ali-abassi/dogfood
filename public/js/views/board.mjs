@@ -2,6 +2,7 @@ import { readJson } from '../api.mjs';
 import { dateLabel, escapeHtml, markdownMarkup } from '../format.mjs';
 import { state } from '../state.mjs';
 import { render } from '../app.mjs';
+import { redrawElement } from '../redraw.mjs';
 import { attachmentComposer, attachmentGallery, draftImages, hasImageDrafts, firstImageDraft, clearImages, releaseImagePreviews, addImages, removeImage, imagePayload, clipboardImages, commentIdentity } from './board-images.mjs';
 import { prepareBoardDrafts, waitForBoardDrafts, saveBoardDrafts, flushBoardDrafts, draftStorageLoading, draftStorageStatus, draftStorageError, protectPendingDraft } from './board-drafts.mjs';
 import { deliveryBadge, deliveryMarkup, readyWorkMarkup, queueMarkup, contractMarkup } from './board-work.mjs';
@@ -303,7 +304,7 @@ function detailContentMarkup(card) {
 }
 function detailMarkup(card) {
   if (!card) return '';
-  return `<section class="board-detail content-panel" aria-labelledby="board-request-heading"><div id="board-detail-content">${detailContentMarkup(card)}</div>${replyFormMarkup(card)}<div id="board-run-details-host">${runDetailsMarkup(card)}</div></section>`;
+  return `<section class="board-detail content-panel" data-card="${escapeHtml(card.id)}" aria-labelledby="board-request-heading"><div id="board-detail-content">${detailContentMarkup(card)}</div>${replyFormMarkup(card)}<div id="board-run-details-host">${runDetailsMarkup(card)}</div></section>`;
 }
 
 function option(value, label, selected) { return `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`; }
@@ -367,7 +368,7 @@ function workQueuePanel() {
 }
 function showBoardSection(button) {
   const b = board();
-  if (b.formOpen && hasRequestDraft()) return inlineError('board-request-error', 'Save or cancel your request before switching views.');
+  if (b.formOpen && hasRequestDraft()) return inlineError('Save or cancel your request before switching views.');
   b.section = button.dataset.section; b.selected = ''; b.formOpen = false;
   rememberSelection(''); render();
   document.querySelector(`[data-section="${b.section}"]`)?.focus({ preventScroll: true });
@@ -384,10 +385,7 @@ async function loadQueue(b) {
 async function refreshQueue() {
   const b = board();
   await loadQueue(b);
-  if (!active(b)) return;
-  const root = document.getElementById('board-work-queue-body');
-  if (root) root.innerHTML = queueMarkup(b.queue, b.queueError, Boolean(b.action), b.qaBackend, b.queuePage);
-  updateBoardNavigation();
+  updateSurface(b);
 }
 function prepareTask(id) {
   const task = board().tasks.find(item => item.id === id);
@@ -420,82 +418,13 @@ function schedulePoll(b) {
   if (active(b)) poll = setTimeout(() => loadBoard(b, false), 4000);
 }
 
-function updateRunnerAvailability() {
-  const available = runnerAvailable(draftValues().backend);
-  const start = document.querySelector('#board-request-form button[value="start"]');
-  if (start) start.disabled = !available || Boolean(board().action);
-  const note = document.getElementById('board-agent-unavailable');
-  if (note) note.hidden = available;
-}
-function editingBoard(b) { return b.formOpen || hasReplyDrafts() || document.activeElement?.closest('.board-toolbar, .board-navigation, #board-ready-host, #board-comment-form, #board-work-queue'); }
-function updateReplyLabels(card) {
-  const note = Boolean(board().note[card.id]);
-  const hint = document.getElementById('board-reply-hint');
-  if (hint) hint.textContent = replyHint(card, note);
-  const send = document.getElementById('board-reply-send');
-  if (send) { send.textContent = replyLabel(card, note); send.disabled = replyDisabled(card, note); }
-}
-function detailKey(node) { return `${node.closest('[data-comment-id]')?.dataset.commentId || ''}:${node.dataset.detailKey || node.querySelector(':scope > summary')?.textContent}`; }
-function detailStates(root) { return new Map([...root.querySelectorAll('details')].map(node => [detailKey(node), node.open])); }
-function restoreDetails(root, opened) { root.querySelectorAll('details').forEach(node => { if (opened.has(detailKey(node))) node.open = opened.get(detailKey(node)); }); }
-function updateRunDetails(card) {
-  const root = document.getElementById('board-run-details-host');
-  if (!root) return;
-  const opened = detailStates(root);
-  root.innerHTML = runDetailsMarkup(card);
-  restoreDetails(root, opened);
-  const label = document.querySelector('label[for="board-reply"]');
-  if (label) label.textContent = card.status === 'done' ? 'Follow up on this request' : 'Your reply';
-}
-function updateSelectedDetail() {
-  const card = selectedCard();
-  const root = document.getElementById('board-detail-content');
-  if (!card || !root) return;
-  const reply = document.getElementById('board-reply');
-  const focused = document.activeElement === reply;
-  const before = reply?.getBoundingClientRect().top;
-  const opened = detailStates(root);
-  root.innerHTML = detailContentMarkup(card);
-  restoreDetails(root, opened);
-  updateReplyLabels(card);
-  updateRunDetails(card);
-  if (focused) window.scrollBy(0, reply.getBoundingClientRect().top - before);
-}
-function updateBoardErrorNode() {
-  const root = document.getElementById('board-load-error');
-  if (!root) return;
-  root.hidden = !board().error;
-  root.textContent = board().error;
-}
-function updateBoardNavigation() {
-  const nav = document.querySelector('.board-navigation');
-  if (nav && !nav.contains(document.activeElement)) nav.outerHTML = boardNavigation();
-}
-function updateBoardExtras() {
-  updateBoardNavigation();
-  const ready = document.getElementById('board-ready-host');
-  if (ready && !ready.contains(document.activeElement)) ready.innerHTML = readyWorkMarkup(board().data);
-  const filtered = document.getElementById('board-filter-empty');
-  if (filtered) filtered.hidden = !noMatches();
-}
-function updateBoardDataNodes() {
-  const root = document.querySelector('#board-lanes');
-  updateBoardExtras();
-  if (root) { root.innerHTML = lanesMarkup(); root.hidden = false; }
-  document.querySelector('#board-loading')?.remove();
-  const empty = document.getElementById('board-empty-host');
-  if (empty) empty.innerHTML = emptyBoardMarkup();
-  updateRunnerAvailability();
-  updateSelectedDetail();
-  updateBoardErrorNode();
-  const summaryNode = document.querySelector('#board-summary');
-  if (summaryNode) summaryNode.textContent = summary();
-}
-function needsBoardRender(b) { return !document.getElementById('board-detail-content') && (selectedCard() || !editingBoard(b)); }
+// New work above a reply never pushes it away while someone writes.
 function updateSurface(b) {
   if (!active(b)) return;
-  if (needsBoardRender(b)) { render(); return; }
-  updateBoardDataNodes();
+  const reply = document.activeElement?.closest('#board-reply');
+  const before = reply?.getBoundingClientRect().top;
+  render();
+  if (reply) window.scrollBy(0, reply.getBoundingClientRect().top - before);
 }
 async function loadTasks(b) {
   try {
@@ -541,12 +470,7 @@ function applyBoardDestination() {
   Object.assign(board(), { selected: state.boardDestination, section: 'requests', formOpen: false, attempted: false });
 }
 function showDraftStatus() { return hasBoardDrafts() || draftStorageError(board()) || draftStorageLoading(board()); }
-function updateDraftStatus() {
-  document.querySelectorAll('[data-board-draft-status]').forEach(node => {
-    node.textContent = draftStorageStatus(board()); node.hidden = !showDraftStatus();
-    node.className = draftStorageError(board()) ? 'form-error' : 'field-hint';
-  });
-}
+function updateDraftStatus() { document.querySelectorAll('[data-board-draft-status]').forEach(node => redrawElement(node, draftStatusMarkup())); }
 function draftStatusMarkup() { return `<p data-board-draft-status role="status" class="${draftStorageError(board()) ? 'form-error' : 'field-hint'}" ${showDraftStatus() ? '' : 'hidden'}>${escapeHtml(draftStorageStatus(board()))}</p>`; }
 function draftStorageChanged(b) {
   if (!active(b)) return;
@@ -564,6 +488,7 @@ export function syncBoardState() {
   else schedulePoll(board());
 }
 
+export function boardDraftsStored() { return !draftStorageError(board()) && !draftStorageLoading(board()); }
 export function hasBoardDrafts() { return hasRequestDraft() || hasReplyDrafts(); }
 function hasReplyDrafts() { return Object.values(board().replies).some(text => Boolean(text.trim())) || hasImageDrafts(board()); }
 export function closeBoardEditors() { board().formOpen = false; board().formError = ''; }
@@ -596,10 +521,9 @@ function rememberDraft(form) {
   saveBoardDrafts(board());
 }
 
-function inlineError(id, message) {
+function inlineError(message) {
   board().formError = message;
-  const node = document.getElementById(id);
-  if (node) { node.textContent = message; node.hidden = !message; }
+  render();
 }
 
 function focus(id) { document.getElementById(id)?.focus({ preventScroll: true }); }
@@ -653,9 +577,9 @@ function requestInput(draft, submitter) {
 async function createRequest(form, submitter) {
   rememberDraft(form);
   const draft = draftValues();
-  if (!draft.title.trim() || !draft.request.trim()) return inlineError('board-request-error', 'Add a title and describe what the agent should do.');
+  if (!draft.title.trim() || !draft.request.trim()) return inlineError('Add a title and describe what the agent should do.');
   const input = requestInput(draft, submitter);
-  if (input.request.length > 10000) return inlineError('board-request-error', 'Keep the complete brief under 10,000 characters.');
+  if (input.request.length > 10000) return inlineError('Keep the complete brief under 10,000 characters.');
   await mutate('create', async b => {
     await persistBeforeSend(b);
     const saved = await post(b, '/cards', input);
@@ -674,7 +598,7 @@ async function sendComment(form) {
   const id = form.dataset.cardId;
   const text = (board().replies[id] || '').trim();
   const images = draftImages(board(), id);
-  if (!text && !images.length) return inlineError('board-comment-error', 'Write a reply or attach an image first.');
+  if (!text && !images.length) return inlineError('Write a reply or attach an image first.');
   const input = { text, send: !board().note[id] };
   input.clientRequestId = commentIdentity(board(), id, input, images);
   await mutate('comment', async b => {
@@ -697,14 +621,20 @@ async function runAction(action) {
 }
 function selectCard(button) {
   const b = board();
-  if (b.formOpen && hasRequestDraft()) return inlineError('board-request-error', 'Save or cancel your new request before opening another.');
+  if (b.formOpen && hasRequestDraft()) return inlineError('Save or cancel your new request before opening another.');
   b.formOpen = false;
   b.selected = button.dataset.cardId; b.formError = ''; b.section = 'requests';
   rememberSelection(b.selected);
   render(); focus('board-request-heading');
   document.getElementById('board-request-heading')?.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
-function closeCard() { board().selected = ''; rememberSelection(''); render(); }
+function closeCard() {
+  const id = board().selected;
+  board().selected = '';
+  rememberSelection('');
+  render();
+  document.querySelector(`[data-board-action="select"][data-card-id="${id}"]`)?.focus({ preventScroll: true });
+}
 function cancelRequest() {
   if (hasRequestDraft() && !window.confirm('Discard this request draft?')) return;
   board().formOpen = false; board().draft = null; board().formError = '';
@@ -759,13 +689,13 @@ const boardActions = {
 function boardClick(button) { boardActions[button.dataset.boardAction]?.(button); }
 function handleBoardInput(event) {
   const form = event.target.closest('#board-request-form, #board-comment-form');
-  if (event.target.id === 'board-search') { board().search = event.target.value; updateBoardDataNodes(); return; }
+  if (event.target.id === 'board-search') { board().search = event.target.value; render(); return; }
   if (form) rememberDraft(form);
 }
 function changeBoardFilter(target) {
   if (target.id === 'board-qa-page') { showQueuePage(target); return true; }
   if (target.id === 'board-qa-backend') { board().qaBackend = target.value; return true; }
-  if (target.id === 'board-filter') { board().filter = target.value; updateBoardDataNodes(); return true; }
+  if (target.id === 'board-filter') { board().filter = target.value; render(); return true; }
   return false;
 }
 function handleImageSelection(target) {
@@ -791,15 +721,14 @@ function handleBoardSubmit(event) {
 }
 
 function updateImageDraft() {
-  const host = document.getElementById('board-image-drafts');
-  if (host) host.innerHTML = attachmentComposer(draftImages(board(), board().selected), draftBusy(), true);
   const form = document.getElementById('board-comment-form');
   if (form) rememberDraft(form);
+  render();
 }
 function acceptImages(files) {
   if (draftBusy()) return;
-  try { addImages(board(), board().selected, [...files]); inlineError('board-comment-error', ''); }
-  catch (error) { inlineError('board-comment-error', error.message); }
+  try { addImages(board(), board().selected, [...files]); inlineError(''); }
+  catch (error) { inlineError(error.message); }
   updateImageDraft();
 }
 function pasteImages(event) {

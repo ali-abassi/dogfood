@@ -79,7 +79,7 @@ function recoveryMarkup(task) {
 }
 
 function recoveryFormMarkup(task) {
-  return `<form id="task-recovery-form" class="task-recovery-form" data-task-id="${escapeHtml(task.id)}"><label for="task-recovery-reason">Why is this task being released from ${escapeHtml(task.owner)}?</label><textarea id="task-recovery-reason" name="reason" rows="2" required minlength="12" placeholder="For example: the previous agent run stopped without a handoff."></textarea><p id="task-recovery-error" class="form-error" role="alert" hidden></p><div class="form-actions"><button type="submit" class="text-button">Release ownership</button><button type="button" class="text-button" data-action="cancel-task-recovery">Cancel</button></div></form>`;
+  return `<form id="task-recovery-form" data-keep class="task-recovery-form" data-task-id="${escapeHtml(task.id)}"><label for="task-recovery-reason">Why is this task being released from ${escapeHtml(task.owner)}?</label><textarea id="task-recovery-reason" name="reason" rows="2" required minlength="12" placeholder="For example: the previous agent run stopped without a handoff."></textarea><p id="task-recovery-error" class="form-error" role="alert" hidden></p><div class="form-actions"><button type="submit" class="text-button">Release ownership</button><button type="button" class="text-button" data-action="cancel-task-recovery">Cancel</button></div></form>`;
 }
 
 function taskDetailMarkup(task, tasks) {

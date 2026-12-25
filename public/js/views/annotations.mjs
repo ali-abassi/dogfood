@@ -29,7 +29,7 @@ function formMarkup(page) {
   return `<form id="annotation-form" class="content-panel annotation-form" data-dirty="true"><h2>Pin feedback</h2><p>${deviceName(draft.device, page)} · Click the screenshot to choose a point, or set its position below.</p><div class="annotation-position"><label>Across (%)<input type="number" name="x" min="0" max="100" step="0.1" value="${(draft.x * 100).toFixed(1)}" required></label><label>Down (%)<input type="number" name="y" min="0" max="100" step="0.1" value="${(draft.y * 100).toFixed(1)}" required></label></div><label for="annotation-title">What should change?</label><input id="annotation-title" name="title" minlength="8" maxlength="120" required value="${escapeHtml(draft.title || '')}"><label for="annotation-comment">Observation and expected result</label><textarea id="annotation-comment" name="comment" minlength="20" maxlength="1200" rows="3" required>${escapeHtml(draft.comment || '')}</textarea><p class="field-hint">This saves an open page finding with this screenshot revision. An agent starts only when you explicitly send a request.</p><div class="form-actions"><button class="save-button" type="submit" ${local().busy ? 'disabled' : ''}>Save feedback</button><button class="text-button" type="button" data-annotation-action="cancel">Cancel</button></div></form>`;
 }
 function pinStatus(pin) { return `${deviceName(pin.device, activePage())} · ${pin.status}${pin.stale ? ' · Earlier screenshot' : ''}`; }
-function agentSelect(pin) { return pin.request ? '' : `<label class="sr-only" for="pin-agent-${pin.id}">Agent for ${escapeHtml(pin.title)}</label><select id="pin-agent-${pin.id}"><option value="claude">Claude Code</option><option value="codex">Codex</option></select>`; }
+function agentSelect(pin) { return pin.request ? '' : `<label class="sr-only" for="pin-agent-${pin.id}">Agent for ${escapeHtml(pin.title)}</label><select id="pin-agent-${pin.id}" data-keep><option value="claude">Claude Code</option><option value="codex">Codex</option></select>`; }
 function pinMarkup(pin) {
   const action = pin.request ? `<button type="button" class="text-button" data-annotation-request-view="${pin.request.id}">View agent request</button>` : `<button type="button" class="text-button" data-annotation-send="${pin.id}">Create agent request</button>`;
   return `<li class="annotation-item" id="pin-${pin.id}"><div><strong>${escapeHtml(pin.title)}</strong><span class="muted">${escapeHtml(pinStatus(pin))}</span></div><p>${escapeHtml(pin.comment)}</p><p class="field-hint">Position ${Math.round(pin.x * 100)}% across, ${Math.round(pin.y * 100)}% down · Captured ${escapeHtml(pin.capture.capturedAt || '')}</p><details class="pinned-capture"><summary>View pinned capture</summary><div class="annotation-canvas"><img src="${safeServedImagePath(pin.capture.path) || ''}" alt="Pinned screenshot for ${escapeHtml(pin.title)}" loading="lazy"><span class="annotation-pin" style="left:${pin.x * 100}%;top:${pin.y * 100}%" aria-label="Feedback position">●</span></div></details><div class="form-actions">${agentSelect(pin)}${action}${pin.status === 'open' ? `<button type="button" class="text-button" data-annotation-resolve="${pin.id}">Record retest & resolve</button>` : ''}</div></li>`;
@@ -69,6 +69,8 @@ function begin() {
   const page = activePage(), device = state.screensDevice;
   local().draft = { device, x: 0.5, y: 0.5, captureSha256: page.captures[device].sha256, title: '', comment: '' }; render(); document.getElementById('annotation-title')?.focus();
 }
+export function discardPin() { local().draft = null; }
+function cancelPin() { discardPin(); render(); document.querySelector('[data-annotation-action="new"]').focus(); }
 function selectPosition(event) {
   const canvas = event.target.closest('[data-annotation-canvas]');
   if (!canvas || !local().draft || event.target.closest('button')) return;
@@ -76,8 +78,7 @@ function selectPosition(event) {
   const box = canvas.getBoundingClientRect(); Object.assign(local().draft, { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }); render();
 }
 function clickAction(button) {
-  if (button.dataset.annotationAction === 'new') begin();
-  if (button.dataset.annotationAction === 'cancel') { local().draft = null; render(); }
+  if (button.dataset.annotationAction) ({ new: begin, cancel: cancelPin })[button.dataset.annotationAction]();
   if (button.dataset.annotationSend) void send(button.dataset.annotationSend);
   if (button.dataset.annotationResolve) void resolve(button.dataset.annotationResolve);
 }

@@ -26,16 +26,16 @@ function thingOptions(status, feature) {
 
 function thingEditorMarkup(feature) {
   const id = `thing-${feature.id}`;
-  return `<div class="question-edit" data-thing-row data-id="${escapeHtml(feature.id)}"><label for="${escapeHtml(id)}-status">${escapeHtml(feature.name)}</label><select id="${escapeHtml(id)}-status">${thingOptions(feature.status, feature)}</select><label class="sr-only" for="${escapeHtml(id)}-note">What happened when you tried it?</label><textarea id="${escapeHtml(id)}-note" rows="2" maxlength="1200" aria-describedby="things-error" placeholder="What happened when you tried it? Describe the result or the reason live verification must wait.">${escapeHtml(feature.note)}</textarea></div>`;
+  return `<div class="question-edit" data-thing-row data-id="${escapeHtml(feature.id)}"><label for="${escapeHtml(id)}-status">${escapeHtml(feature.name)}</label><select id="${escapeHtml(id)}-status" data-at="${escapeHtml(feature.at ?? '')}">${thingOptions(feature.status, feature)}</select><label class="sr-only" for="${escapeHtml(id)}-note">What happened when you tried it?</label><textarea id="${escapeHtml(id)}-note" rows="2" maxlength="1200" aria-describedby="things-error" placeholder="What happened when you tried it? Describe the result or the reason live verification must wait.">${escapeHtml(feature.note)}</textarea></div>`;
 }
 
 function thingsFormMarkup(page) {
-  return `<form id="things-form" class="questions-form">${page.features.map(thingEditorMarkup).join('')}<div id="things-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Save answers</button><button class="text-button" type="button" data-action="cancel-things">Cancel</button></div></form>`;
+  return `<form id="things-form" data-keep class="questions-form">${page.features.map(thingEditorMarkup).join('')}<div id="things-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Save answers</button><button class="text-button" type="button" data-action="cancel-things">Cancel</button></div></form>`;
 }
 
 function addThingMarkup() {
   if (!state.addingThing) return '<button type="button" class="link-button" data-action="add-thing">Add a thing people can do</button>';
-  return `<form id="add-thing-form" class="finding-form" novalidate><label for="thing-name">What can people do here?</label><input id="thing-name" name="name" required maxlength="80" placeholder="For example: Book a lesson for a child"><label for="thing-expected">What should happen when it works?</label><input id="thing-expected" name="expected" required maxlength="200" placeholder="For example: the booking is confirmed and an email arrives"><label class="capture-choice"><input type="checkbox" name="requiresLive"> Can only be proven after deployment</label><div id="add-thing-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Add</button><button class="text-button" type="button" data-action="cancel-add-thing">Cancel</button></div></form>`;
+  return `<form id="add-thing-form" data-keep class="finding-form" novalidate><label for="thing-name">What can people do here?</label><input id="thing-name" name="name" required maxlength="80" placeholder="For example: Book a lesson for a child"><label for="thing-expected">What should happen when it works?</label><input id="thing-expected" name="expected" required maxlength="200" placeholder="For example: the booking is confirmed and an email arrives"><label class="capture-choice"><input type="checkbox" name="requiresLive"> Can only be proven after deployment</label><div id="add-thing-error" class="form-error" role="alert" hidden></div><div class="form-actions"><button class="save-button" type="submit">Add</button><button class="text-button" type="button" data-action="cancel-add-thing">Cancel</button></div></form>`;
 }
 
 export function remainingSuggestions(page, review) {
@@ -44,7 +44,7 @@ export function remainingSuggestions(page, review) {
 }
 
 function suggestionMarkup(item, index) {
-  return `<label class="suggested-feature"><input type="checkbox" name="suggested-feature" value="${index}" checked><span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.expected)}</small></span></label>`;
+  return `<label class="suggested-feature" data-suggestion="${escapeHtml(item.name)}"><input type="checkbox" name="suggested-feature" value="${index}" data-keep checked><span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.expected)}</small></span></label>`;
 }
 
 function suggestionsMarkup(page) {
