@@ -72,7 +72,8 @@ Open **Agent board**, choose Claude Code or Codex and describe the outcome. Link
 page or feature, then save it for later or explicitly **Create & start**. Discovery and page-QA
 requests use the same durable conversations with distinct authority from implementation.
 
-The board uses [PAL](https://github.com/ali-abassi/pal) and the native agent's existing sign-in.
+The board starts agents through `pal`, which is not publicly available yet, and the native agent's existing sign-in.
+Without it, save the request; it shows the command that hands it to your own agent.
 Run `dogfood doctor --project YOUR_PROJECT --require-agents` to check local tooling and the running
 dispatcher. The native context includes the stable project ID, linked outcome/scope/checks and
 browser contract. Set the server's `DOGFOOD_BROWSER_SESSION` and `DOGFOOD_BROWSER_PROFILE` to the
