@@ -8,7 +8,7 @@ import {
   auditKeys, captureStates, captureTiers, checkKeys, connectionProvenance, devices, evidenceNote, findingStatuses,
   httpMethods, idPattern, manifestVersion, severities, testFilePattern, verdicts,
 } from '../lib/schema.mjs';
-import { manifestIntegrity, projectIds, projectView } from '../lib/store.mjs';
+import { manifestIntegrity, projectView, readProjects } from '../lib/store.mjs';
 import { validAuditDependencies, validAuditEvidence } from '../lib/audit-evidence.mjs';
 import { featureAwaitsLive } from '../lib/completion.mjs';
 
@@ -103,12 +103,19 @@ function validDebtAttribution(debt) {
 }
 
 function showsPage(evidence, page) {
-  return devices.some(device => evidence === page.captures[device].path?.slice(1));
+  return devices.some(device => evidence === page.captures?.[device]?.path?.slice(1));
+}
+
+// The file dogfood gives a page's screenshot: its name, "-mobile" for a phone, and a number when another page has that name.
+function namedAfterPage(evidence, page, project) {
+  const name = `captures/${project.id}/${page.id}`;
+  return evidence.startsWith(name) && /^(-mobile)?(-\d+)?\.png$/.test(evidence.slice(name.length));
 }
 
 // A bug keeps the screenshot it was filed with, also while its page's own screenshot is blocked.
 function evidenceFromAnotherPage({ evidence }, page, project) {
-  return !showsPage(evidence, page) && project.pages.some(other => showsPage(evidence, other));
+  if (!evidence || showsPage(evidence, page)) return false;
+  return !namedAfterPage(evidence, page, project) || project.pages.some(other => showsPage(evidence, other));
 }
 
 function checkFinding(finding, page, project, label) {
@@ -275,7 +282,7 @@ function selectedManifest(id) {
   return `${id}.json`;
 }
 const selected = process.argv.slice(2);
-const names = selected.length ? selected.map(selectedManifest) : projectIds().map(id => `${id}.json`);
+const names = selected.length ? selected.map(selectedManifest) : readProjects().map(({ id }) => `${id}.json`);
 if (!names.length) fail('No project manifests found');
 names.forEach(checkProject);
 

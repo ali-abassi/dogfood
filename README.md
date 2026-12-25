@@ -41,7 +41,7 @@ npm run onboard -- http://localhost:3000 --name "My App"
 npm start
 ```
 
-The first command finds your pages, screenshots each on a computer and a phone, and records what it measured; expect several seconds a page. Later, **Check all pages** or `npm run scan -- my-app` does it again. If port 4321 is taken, run `DOGFOOD_PORT=4322 npm start`.
+The first command finds your pages, screenshots each on a computer and a phone, and records what it measured; expect several seconds a page. Later, **Check all pages** or `npm run scan -- my-app` checks those pages again. If port 4321 is taken, run `DOGFOOD_PORT=4322 npm start`.
 
 ## The workflow
 
