@@ -66,6 +66,19 @@ function scan(mobileFacts = facts()) {
 
 const unmet = progress => progress.requirements.filter(item => !item.met).map(item => item.id);
 
+test('a small page is accepted when its screenshot is as wide as the viewport, and refused when the pixel ratio is wrong', () => {
+  store.createProject({ id: 'small', name: 'Small', url: 'https://example.com' });
+  store.registerPage('small', { id: 'home', name: 'Home', group: 'Public', route: '/' });
+  const file = screenshot('small.png', 20);
+  const small = viewport => ({ ...scan(), desktop: { file, viewport, facts: facts() } });
+  assert.throws(() => store.recordScan('small', 'home', small('20 × 10')), /fills only the top-left/, 'twice the viewport: wrong pixel ratio');
+  assert.throws(() => store.recordScan('small', 'home', small('about 40')), /fills only the top-left/, 'no width to compare with');
+  store.recordScan('small', 'home', small('40 × 20'));
+  assert.equal(store.readProject('small').pages[0].captures.desktop.state, 'rendered');
+  const checker = execFileSync(process.execPath, ['scripts/check-projects.mjs'], { cwd: new URL('..', import.meta.url), env: { ...process.env, DOGFOOD_DATA: data }, encoding: 'utf8' });
+  assert.match(checker, /Small: 1 pages/, 'npm run check agrees with what was accepted');
+});
+
 test('a page moves from registered to complete only when all six answers are answered', () => {
   store.createProject({ id: 'shop', name: 'Shop', description: 'A test shop.', url: 'https://example.com', environment: 'Fixture', checkout: data });
   store.registerPage('shop', { id: 'home', name: 'Home', group: 'Public', route: '/' });

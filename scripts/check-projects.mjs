@@ -304,7 +304,7 @@ function checkNativeReceipt(page, label) {
 }
 
 function checkedCaptureProblem(capture, bytes) {
-  if (!capture.native) return captureProblem(bytes);
+  if (!capture.native) return captureProblem(bytes, capture.viewport);
   const decoded = decodePng(bytes);
   return typeof decoded === 'string' ? decoded : '';
 }
