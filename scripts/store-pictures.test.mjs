@@ -196,3 +196,41 @@ test('a page is not accepted once its screenshot file is gone or is another pict
   writeFileSync(file, bytes);
   assert.equal(gate('--accept', 'gone').status, 0, 'the recorded picture is back');
 });
+
+// Six Good answers, then something else happens to the screenshots, then a page check that sees `look`.
+function answersAfter(id, between, look) {
+  goodPage(id);
+  between(id);
+  store.recordScan(id, 'home', scan('/', ...look));
+  const { answers, accepted } = store.projectView(store.readProject(id)).pages[0].progress;
+  return { accepted, recheck: answers.filter(answer => answer.status === 'recheck').map(answer => answer.id) };
+}
+
+test('a redesign is noticed even when other screenshots came between two page checks', () => {
+  const block = id => ['desktop', 'mobile'].forEach(device => store.recordCapture(id, 'home', { device, blockedReason: 'The sign-in service was down.' }));
+  const byHand = id => store.recordCapture(id, 'home', { ...capture(5), environment: 'local' });
+  const lost = id => Object.values(page(id).captures).forEach(record => rmSync(join(data, record.path)));
+  const looksDifferent = ['design', 'purpose', 'ease', 'safety', 'works'];
+  assert.deepEqual(answersAfter('direct', () => {}, [5, 6]), { accepted: false, recheck: looksDifferent });
+  assert.deepEqual(answersAfter('blocked', block, [5, 6]), { accepted: false, recheck: looksDifferent });
+  assert.deepEqual(answersAfter('by-hand', byHand, [5, 6]), { accepted: false, recheck: looksDifferent });
+  assert.deepEqual(answersAfter('lost', lost, [5, 6]), { accepted: false, recheck: looksDifferent });
+  assert.deepEqual(answersAfter('same-blocked', block, [1, 2]), { accepted: true, recheck: [] }, 'nothing changed, so nothing to review again');
+  assert.deepEqual(answersAfter('same-lost', lost, [1, 2]), { accepted: true, recheck: [] });
+});
+
+test('a redesign is noticed in a web project that was once an iOS project', () => {
+  const directory = checkout('switched');
+  project('switched', { platform: 'ios', bundleId: 'com.example.Native', checkout: directory }, '/home');
+  store.recordNativeCheck('switched', 'home', { file: picture(1), sourceUrl: 'ios://com.example.Native/home', actor: 'Test operator', sourceFingerprint: checkoutRevision(directory).fingerprint,
+    app: { bundleId: 'com.example.Native', version: '1.0', build: '7' }, device: { simulatorUDID: '12345678-1234-1234-1234-123456789012', name: 'iPhone', os: 'iOS' }, build: { sourceProof: 'unknown', note: 'The installed build is not matched to source.' } });
+  const saved = store.readProject('switched');
+  saved.source = { url: origin, environment: 'Local', captureDevices: ['desktop', 'mobile'] };
+  store.writeProject(saved);
+  store.recordScan('switched', 'home', scan('/home', 1, 2));
+  store.addFeatures('switched', 'home', [{ name: 'Read' }], 'person');
+  judge('switched');
+  store.recordScan('switched', 'home', scan('/home', 5, 6));
+  const { answers } = store.projectView(store.readProject('switched')).pages[0].progress;
+  assert.equal(answers.find(answer => answer.id === 'design').status, 'recheck');
+});
