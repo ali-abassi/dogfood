@@ -118,21 +118,29 @@ store.recordCapture(${JSON.stringify(id)}, 'home', ${JSON.stringify(capture(2))}
   return spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: process.env, encoding: 'utf8' }).signal ?? '';
 }
 
+// The lock a killed process leaves behind counts as abandoned after ten seconds; this does not wait for that.
+function abandonLock(id) {
+  const lock = join(data, `projects/${id}.json.lock`);
+  if (existsSync(lock)) utimesSync(lock, 1, 1);
+}
+
 test('a crash at any moment of saving a screenshot loses no picture and never leaves the wrong one', () => {
   const first = hash(picture(1)), second = hash(picture(2));
-  for (let step = 0; ; step += 1) {
+  const hashes = id => files(id).map(name => hash(join(data, 'captures', id, name)));
+  let finished = false, step = 0;
+  for (; !finished; step += 1) {
     const id = `crash-${step}`;
     project(id);
     store.recordCapture(id, 'home', capture(1));
-    const signal = killedAt(step, id);
-    const lock = join(data, `projects/${id}.json.lock`);
-    if (existsSync(lock)) utimesSync(lock, 1, 1);
+    finished = !killedAt(step, id);
+    abandonLock(id);
     store.setConnections(id, 'home', [{ id: 'any', name: 'Any later save', method: 'GET', endpoint: '/api', sends: 'Nothing', receives: 'Records', source: 'The route', provenance: 'manual' }]);
     const record = page(id).captures.desktop;
     assert.ok(inPlace(record), `killed before file change ${step}: the picture in place is the recorded one`);
-    if (record.sha256 === second) assert.ok(files(id).some(name => name.startsWith('history/') && name.endsWith('.png') && hash(join(data, 'captures', id, name)) === first), `killed before file change ${step}: the first picture is in history`);
-    if (!signal) return assert.ok(step > 4 && record.sha256 === second);
+    assert.ok(hashes(id).includes(first), `killed before file change ${step}: the first picture is still kept`);
+    assert.ok(!finished || record.sha256 === second, 'a save that ran to its end recorded the second picture');
   }
+  assert.ok(step > 5, 'it was killed at several moments');
 });
 
 test('the pages /features and /features/mobile keep their own pictures, and an unchanged site stays checked', () => {
